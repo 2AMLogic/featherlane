@@ -1,0 +1,15 @@
+fl
+*.o
+*.elf
+*.bin
+*.temp.txt
+*.mag
+header.gl.v
+header.v
+module.v
+module.gl.v
+vgcore.*
+Bench/Tune/obj_dir/
+Bench/RISC-V/obj_dir/
+renders/
+*.debug.txt

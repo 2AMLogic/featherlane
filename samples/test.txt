@@ -1,0 +1,21 @@
+param extra_bits = 3;
+
+input clk;
+input clk_n;
+input rst_n;
+output [5+extra_bits] out = {test, !rst_n, counter};
+
+reg [5] counter;
+
+wire [2] test = counter[4:3] ^ (counter[1:0] & {counter[2], counter[2]});
+wire test2 = counter != 6h15;
+
+//End of combinatorial section
+clocked clk,clk_n; //Beginning of sequential section
+
+if(!rst_n) begin
+	counter <= 5h00;
+end else if(test2) begin
+	//counter <= {counter[4:0], counter[5]};
+	counter <= counter + 1;
+end

@@ -1,0 +1,126 @@
+
+
+    if(cycle == EXEC1) begin
+        PC <= isBranch & should_branch ? PC_jmp : PC_next;
+        if(isSYSTEM | isBranch) begin
+            cycle <= FETCH;
+        end else if(is_muldiv) begin
+            if(is_mul) begin
+                div_shifter <= 0;
+                div_res <= muldivi1;
+                mul_shifter <= {32h0, muldivi2};
+                cycle <= MUL1;
+            end else begin
+                div_counter <= 0;
+                div_shifter <= {32h0, muldivi1};
+                div_res <= 0;
+            end
+        end else if(is_shift) begin
+            div_res <= shifter_in;
+            div_counter <= shift_amount;
+            cycle <= SHIFT1;
+        end else if(isJAL | isJALR) begin
+            div_res <= PC_next;
+            writeback_loc <= rdId;
+            PC <= isJALR ? plus : PC_jmp;
+            cycle <= FETCH;
+        end else if(isLoad) begin
+            load_funct <= !funct3[2];
+            load_dest <= rdId;
+            io_size <= funct3[1:0];
+            requested_addr <= plus;
+            is_write <= 0;
+            ret_cycle <= LOAD;
+            cycle <= MEM1;
+        end else if(isStore) begin
+            io_size <= funct3[1:0];
+            requested_addr <= plus;
+            mem_io <= rs2;
+            is_write <= 1;
+            ret_cycle <= FETCH;
+            cycle <= MEM1;
+        end else if(isLUI | isAUIPC) begin
+            div_res <= isLUI ? Uimm : PC + Uimm;
+            writeback_loc <= rdId;
+            cycle <= FETCH;
+        end else if(isALUreg | isALUimm) begin
+            div_res <= ALUout;
+            writeback_loc <= rdId;
+            cycle <= FETCH;
+        end
+    end
+    if(cycle == MEM1) begin
+        if(last_hi_mismatch) begin
+            last_hi_addr <= requested_addr[31:16];
+        end else if(requested_addr == 32hFFFFFFFC) begin
+        end else begin
+            requested_addr <= requested_addr | 2;
+            cycle <= !io_size[1] ? ret_cycle : MEM2;
+            if(!is_write) begin
+                if(io_size == 0) begin
+                    mem_io[7:0] <= requested_addr[0] ? din[15:8] : din[7:0];
+                end else begin
+                    mem_io[15:0] <= din;
+                end
+            end
+        end
+    end
+    if(cycle == MEM2) begin
+        if(!is_write) begin
+            mem_io[31:16] <= din;
+        end
+        cycle <= ret_cycle;
+    end
+    if(cycle == FETCH) begin
+        requested_addr <= PC;
+        ret_cycle <= EXEC1;
+        cycle <= MEM1;
+        is_write <= 0;
+        io_size <= 3;
+    end
+    if(cycle == LOAD) begin
+        writeback_loc <= load_dest;
+        if(io_size == 0) begin
+            div_res <= {LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, mem_io[7:0]};
+        end else if(io_size == 1) begin
+            div_res <= {LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, LOAD_sign, mem_io[15:0]};
+        end else begin
+            div_res <= mem_io;
+        end
+        cycle <= FETCH;
+    end
+    if(cycle == SHIFT1) begin
+        div_counter <= div_counter - 1;
+        if(div_counter == 0) begin
+            cycle <= MULDIV2;
+        end else begin
+            div_res <= {shift_sign, div_res[31:1]};
+        end
+    end
+    if(cycle == MUL1) begin
+        mul_shifter <= {mul_shifter[62:0], 1b0};
+        div_res <= {1b0, div_res[31:1]};
+        if(div_res[0]) begin
+            div_shifter <= div_shifter + mul_shifter;
+        end
+        cycle <= div_res == 0 ? MULDIV2 : MUL1;
+    end
+    if(cycle == DIV1) begin
+        div_res <= {div_res[30:0], div_ge};
+        if(div_ge) begin
+            div_shifter <= {div_shifter[62:31] - muldivi2, div_shifter[30:0], 1b0};
+        end else begin
+            div_shifter <= {div_shifter[62:0], 1b0};
+        end
+        div_counter <= div_counter + 1;
+        cycle <= div_counter == 31 ? MULDIV2 : DIV1;
+    end
+    if(cycle == MULDIV2) begin
+        writeback_loc <= rdId;
+        div_res <= ALUout;
+        cycle <= FETCH;
+    end
+
+
+
+

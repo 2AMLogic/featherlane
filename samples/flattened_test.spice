@@ -1,0 +1,31 @@
+.option method=key
+
+.param
++  sw_stat_global = 0
++  sw_stat_mismatch = 0
++ mc_skew = 3
++ res_mc_skew = 3
++ cap_mc_skew = 3
++  fnoicor = 0
+
+.lib /foss/pdks/gf180mcuD/libs.tech/ngspice/sm141064.ngspice typical
+.option wnflag=1
+
+.include flattened.spice
+
+VDD VDD 0 3.3V
+VSS VSS 0 0V
+
+XDUT0 VSS VDD OUT0 RESETB OUT6 CLK CLKB OUT5 OUT3 OUT2 OUT1 OUT4 OUT7 flattened
+
+Va CLK VSS PULSE( 0 3.3 0 0.1ns 0.1ns 50ns 200ns )
+Vb CLKB VSS PULSE( 0 3.3 100ns 0.1ns 0.1ns 50ns 200ns )
+Vc RESETB VSS PULSE( 0 3.3 375ns 0.1ns 0.1ns 5us 6us )
+
+.tran 1ns 9us
+
+.control
+run
+plot v(CLK) v(CLKB) v(RESETB)+4 v(OUT0)+8 v(OUT1)+12 v(OUT2)+16 v(OUT3)+20 v(OUT4)+24 v(OUT5)+28 v(OUT6)+32 v(OUT7)+36
+.endc
+.end

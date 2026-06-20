@@ -1,0 +1,53 @@
+input [8] din;
+input rst_n;
+input clk;
+input clk_n;
+
+reg [9] accumulator;
+reg [6] adreg;
+reg [6] pc;
+reg [3] states;
+
+wire state_write = states == 3b001;
+wire state_jump = states == 3b101;
+
+output [6] address = adreg;
+output [8] dout = accumulator;
+output oen = !rst_n | state_write | state_jump;
+output wen = !rst_n | !clk | !state_write;
+
+clocked clk, clk_n;
+
+if(!rst_n) begin
+	accumulator <= 0;
+	adreg <= 0;
+	pc <= 0;
+	states <= 0;
+end else begin
+	if(states == 0) begin
+		pc <= adreg + 1;
+		adreg <= din[5:0];
+	end else begin
+		adreg <= pc;
+	end
+	
+	if(states == 3b010) begin
+		accumulator <= {1b0, accumulator[7:0]} + {1b0, din};
+	end
+	if(states == 3b011) begin
+		accumulator[7:0] <= ~(accumulator[7:0] | din);
+	end
+	if(states == state_jump) begin
+		accumulator[8] <= 1b0;
+	end
+	
+	if(states != 0) begin
+		states <= 0;
+	end else begin
+		if(din[7] & din[6] & accumulator[8]) begin
+			states <= state_jump;
+		end else begin
+			states <= {1b0, ~din[7:6]};
+		end
+	end
+end

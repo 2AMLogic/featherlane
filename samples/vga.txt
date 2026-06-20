@@ -1,0 +1,52 @@
+param hvisible = 640;
+param hfront = 16;
+param hsynclen = 96;
+param hback = 48;
+param vvisible = 480;
+param vfront = 10;
+param vsynclen = 2;
+param vback = 33;
+
+input clk;
+input clk_n;
+input reset;
+output display_on = (column < hvisible) & (row < vvisible);
+output hsync = hsync_r;
+output vsync = vsync_r;
+output [10] hpos = column;
+output [10] vpos = row;
+
+reg [10] column;
+reg [10] row;
+reg hsync_r;
+reg vsync_r;
+
+clocked clk,clk_n;
+
+if(reset) begin
+	column <= 0;
+	row <= 0;
+	hsync_r <= 1;
+	vsync_r <= 1;
+end else begin
+	column <= column + 1;
+	if(column == hvisible + hfront) begin
+		hsync_r <= 0;
+	end
+	if(column == hvisible + hfront + hsynclen - 1) begin
+		hsync_r <= 1b1;
+	end
+	if(column == hvisible + hfront + hsynclen + hback - 1) begin
+		column <= 0;
+		row <= row + 1;
+		if(row == vvisible + vfront - 1) begin
+			vsync_r <= 0;
+		end
+		if(row == vvisible + vfront + vsynclen - 1) begin
+			vsync_r <= 1b1;
+		end
+		if(row == vvisible + vfront + vsynclen + vback - 1) begin
+			row <= 0;
+		end
+	end
+end

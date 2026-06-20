@@ -1,0 +1,143 @@
+input clk;
+input clk_n;
+input rst_n;
+
+output tone = OP_reg & just_inc & (scale_ROM != 7b1111111);
+
+reg [6] PC;
+
+wire [6] tune_ROM = case(PC)
+	0: 6b000100;
+	1: 6b011100;
+	2: 6b011100;
+	3: 6b011101;
+	4: 6b011100;
+	5: 6b011100;
+	6: 6b011101;
+	7: 6b011100;
+	8: 6b100100;
+	9: 6b010100;
+	10: 6b011000;
+	11: 6b011110;
+	12: 6b100001;
+	13: 6b100001;
+	14: 6b100000;
+	15: 6b011100;
+	16: 6b011101;
+	17: 6b100100;
+	18: 6b100100;
+	19: 6b100000;
+	20: 6b011000;
+	21: 6b010110;
+	22: 6b011100;
+	23: 6b100000;
+	24: 6b100101;
+	25: 6b100110;
+	26: 6b101000;
+	27: 6b101100;
+	28: 6b110001;
+	29: 6b110010;
+	30: 6b011100;
+	31: 6b100000;
+	32: 6b100101;
+	33: 6b100110;
+	34: 6b101000;
+	35: 6b100100;
+	36: 6b100001;
+	37: 6b100010;
+	38: 6b011101;
+	39: 6b100101;
+	40: 6b010101;
+	41: 6b011101;
+	42: 6b011001;
+	43: 6b100010;
+	44: 6b010001;
+	45: 6b010110;
+	46: 6b001001;
+	47: 6b010101;
+	48: 6b010100;
+	49: 6b011000;
+	50: 6b010100;
+	51: 6b010000;
+	52: 6b001110;
+	53: 6b011001;
+	54: 6b011000;
+	55: 6b011100;
+	56: 6b011000;
+	57: 6b010100;
+	58: 6b010001;
+	59: 6b001001;
+	60: 6b001101;
+	61: 6b011001;
+	62: 6b010001;
+	63: 6b010110;
+endcase
+
+wire [7] scale_ROM = case(tune_ROM[5:2])
+	0: 7b1111111;
+	1: 7b1111111;
+	2: 7b1001010;
+	3: 7b0000101;
+	4: 7b0100011;
+	5: 7b0010010;
+	6: 7b0110110;
+	7: 7b1101101;
+	8: 7b1111011;
+	9: 7b0001101;
+	10: 7b1011000;
+	11: 7b0100101;
+	12: 7b1101001;
+	default: 7b1111111;
+endcase
+
+wire [4] rhythm_ROM = case(tune_ROM[1:0])
+	0: 4b0001;
+	1: 4b0111;
+	2: 4b1010;
+	3: 4b0100;
+endcase
+
+reg just_inc;
+reg OP_reg;
+
+reg [7] LFSR;
+reg [9] clk_div;
+
+reg [4] rhythm_LFSR;
+reg [4] tempo_LFSR;
+
+reg just_rst;
+
+clocked clk,clk_n;
+
+if(!rst_n) begin
+	PC <= 0;
+	LFSR <= 0;
+	OP_reg <= 0;
+	just_inc <= 0;
+	rhythm_LFSR <= 0;
+	tempo_LFSR <= 0;
+	just_rst <= 1;
+	clk_div <= 1;
+end else begin
+	LFSR <= {LFSR[0] ^ LFSR[1], LFSR[6:1]};
+	if(LFSR == 7b1000000 | just_rst) begin
+		OP_reg <= !OP_reg;
+		LFSR <= scale_ROM;
+	end
+	just_rst <= 0;
+	clk_div <= {clk_div[7:0], clk_div[8] ^ clk_div[4]};
+	if((clk_div == 1) | just_rst) begin
+		rhythm_LFSR <= {rhythm_LFSR[0] ^ rhythm_LFSR[1], rhythm_LFSR[3:1]};
+		if((rhythm_LFSR == 4b1000) | just_rst) begin
+			tempo_LFSR <= {tempo_LFSR[0] ^ tempo_LFSR[1], tempo_LFSR[3:1]};
+			rhythm_LFSR <= rhythm_ROM;
+			just_inc <= 1b1;
+			if((tempo_LFSR == 4b1000) | just_rst) begin
+				tempo_LFSR <= 4b1001;
+				PC <= PC + 1;
+				just_inc <= 0;
+			end
+		end
+	end
+end

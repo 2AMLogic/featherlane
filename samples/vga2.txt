@@ -1,0 +1,53 @@
+param H_DISPLAY = 640;
+param H_BACK = 48;
+param H_FRONT = 16;
+param H_SYNC = 96;
+param V_DISPLAY = 480;
+param V_TOP = 33;
+param V_BOTTOM = 10;
+param V_SYNC = 2;
+param H_SYNC_START = H_DISPLAY + H_FRONT;
+param H_SYNC_END = H_DISPLAY + H_FRONT + H_SYNC - 1;
+param H_MAX = H_DISPLAY + H_BACK + H_FRONT + H_SYNC - 1;
+param V_SYNC_START = V_DISPLAY + V_BOTTOM;
+param V_SYNC_END = V_DISPLAY + V_BOTTOM + V_SYNC - 1;
+param V_MAX = V_DISPLAY + V_TOP + V_BOTTOM + V_SYNC - 1;
+
+reg hsync;
+reg last_vsync;
+reg vsync;
+reg [10] hpos;
+reg [10] vpos;
+
+input clk;
+input clk_n;
+input rst_n;
+wire display_on = (hpos < H_DISPLAY) & (vpos < V_DISPLAY);
+
+wire hmaxxed = (hpos == H_MAX) | !rst_n;
+wire vmaxxed = (vpos == V_MAX) | !rst_n;
+
+output [8] uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+input [8] ui_in;
+input ena;
+output [8] uio_out = ui_in & {ena, ena, ena, ena, ena, ena, ena, ena};
+output [8] uio_oe = 255;
+
+reg [10] counter;
+wire [10] moving_x = hpos + counter;
+wire [2] R = display_on ? {moving_x[5], vpos[2]} : 0;
+wire [2] G = display_on ? {moving_x[6], vpos[2]} : 0;
+wire [2] B = display_on ? {moving_x[7], vpos[5]} : 0;
+
+clocked clk,clk_n;
+
+hsync <= ~(hpos >= H_SYNC_START & hpos <= H_SYNC_END);
+vsync <= ~(vpos >= V_SYNC_START & vpos <= V_SYNC_END);
+last_vsync <= vsync;
+
+hpos <= hmaxxed ? 0 : hpos + 1;
+if(hmaxxed) begin
+	vpos <= vmaxxed ? 0 : vpos + 1;
+end
+
+counter <= rst_n ? ((!last_vsync & vsync) ? counter + 1 : counter) : 0;
