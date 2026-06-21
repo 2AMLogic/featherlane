@@ -1197,16 +1197,30 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
             if((iter->x <= stripe_x && cell_w + iter->x > stripe_x) || (iter->x >= stripe_x && iter->x < stripe_x + stripe_w)) {
                 RowBufferEntry* entry = p_buffer_entry_by_mapping(row_buffers[iter->y], iter);
                 int32_t diff = stripe_x - iter->x;
-                if(diff >= 0) {
-                    iter->x -= cell_w - diff;
+                if(stripe.type == TYPE_GND) {
+                    if(diff >= 0) {
+                        iter->x -= cell_w - diff;
+                    }else {
+                        iter->x -= cell_w - diff;
+                    }
+                    while(entry->prev_node && entry->prev_node->cell->x > iter->x) {
+                        CellMapping* temp = entry->cell;
+                        entry->cell = entry->prev_node->cell;
+                        entry->prev_node->cell = temp;
+                        entry = entry->prev_node;
+                    }
                 }else {
-                    iter->x -= cell_w - diff;
-                }
-                while(entry->prev_node && entry->prev_node->cell->x > iter->x) {
-                    CellMapping* temp = entry->cell;
-                    entry->cell = entry->prev_node->cell;
-                    entry->prev_node->cell = temp;
-                    entry = entry->prev_node;
+                    if(diff >= 0) {
+                        iter->x += diff + stripe_w + 1;
+                    }else {
+                        iter->x += -diff + 1;
+                    }
+                    while(entry->next_node && entry->next_node->cell->x < iter->x) {
+                        CellMapping* temp = entry->cell;
+                        entry->cell = entry->next_node->cell;
+                        entry->next_node->cell = temp;
+                        entry = entry->next_node;
+                    }
                 }
                 uint8_t ret = p_make_cell_fit(x_limit, iter, row_buffers[iter->y]);
                 if(!ret) {
