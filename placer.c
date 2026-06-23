@@ -590,7 +590,7 @@ uint8_t p_insert_diode(uint32_t x_limit, CellMapping* mappings, RowBufferHead** 
     diode->cell = diode_cell;
     diode->y = target_cell->y;
     uint32_t right_placement = target_cell->x + target_cell->cell->widths[target_cell->size_idx];
-    uint32_t left_placement = target_cell->x - diode_cell->widths[0];
+    int32_t left_placement = target_cell->x - diode_cell->widths[0];
     uint8_t placed = 0;
     diode->cell_inputs[0] = pin_idx == CELL_MAX_INPUTS ? target_cell : target_cell->cell_inputs[pin_idx];
     if(pin_idx == CELL_MAX_INPUTS && right_placement + diode_cell->widths[0] < x_limit) {
@@ -598,9 +598,8 @@ uint8_t p_insert_diode(uint32_t x_limit, CellMapping* mappings, RowBufferHead** 
         placed = 1;
     }
     if(!placed) {
-        if(left_placement > x_limit) {
-            if(target_cell->x < diode_cell->widths[0] + 2) diode->x = target_cell->x;
-            else diode->x = left_placement;
+        if(left_placement > 2 + diode_cell->widths[0]) {
+            diode->x = left_placement;
         }else {
             diode->x = right_placement;
         }
