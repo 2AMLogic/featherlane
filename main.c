@@ -622,9 +622,8 @@ void shdl_begin(char* infile, char* design_name) {
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
-	//Rect core_area = {.width = 4600, .height = 450, .x = 0, .y = 0}; //RV32IM
-	Rect core_area = {.width = 3400, .height = 400, .x = 0, .y = 0}; //RV32I
-	//Rect core_area = {.width = 1000, .height = 100, .x = 0, .y = 0};
+	Rect core_area = {.width = 2900, .height = 360, .x = 0, .y = 0}; //RV32I
+	//Rect core_area = {.width = 840, .height = 100, .x = 0, .y = 0};
 	const char* layer_names[4];
 	const char* via_names[3];
 	layer_names[0] = "metal2";

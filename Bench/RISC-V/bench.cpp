@@ -29,7 +29,7 @@ int main(int argc, char** argv, char** env) {
 	halfclk();
 	top.rst_n = 1;
 	
-	for(int i = 0; i < 1100000; i++) {
+	for(int i = 0; i < 1100000+100000; i++) {
 		halfclk();
 		halfclk();
 		halfclk();

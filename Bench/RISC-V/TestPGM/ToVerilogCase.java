@@ -29,6 +29,8 @@ public class ToVerilogHex {
 			bw.newLine();
 			bw.write("assign data = rom;");
 			bw.newLine();
+			bw.write("always @(*) begin");
+			bw.newLine();
 			bw.write("\tcase(address)");
 			bw.newLine();
 			bw.write("\t\tdefault: rom = 16'hxxxx;");
@@ -36,10 +38,10 @@ public class ToVerilogHex {
 			int address = 0;
 			for(int i = 0; i < image.length; i+=4) {
 				if(i > limit) break;
-				bw.write(String.format("\t\tcase %d: rom = 16'h%02x%02x;", address, image[i + 1] & 0xFF, image[i] & 0xFF));
+				bw.write(String.format("\t\t%d: rom = 16'h%02x%02x;", address, image[i + 1] & 0xFF, image[i] & 0xFF));
 				address++;
 				bw.newLine();
-				bw.write(String.format("\t\tcase %d: rom = 16'h%02x%02x;", address, image[i + 3] & 0xFF, image[i + 2] & 0xFF));
+				bw.write(String.format("\t\t%d: rom = 16'h%02x%02x;", address, image[i + 3] & 0xFF, image[i + 2] & 0xFF));
 				address++;
 				bw.newLine();
 			}

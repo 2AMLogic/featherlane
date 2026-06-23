@@ -89,7 +89,7 @@ wire [7]  funct7  = instr[31:25];
 wire [12] funct12 = instr[31:20];
 wire [32] Uimm = {instr[31], instr[30:12], 12h000};
 wire [32] Iimm = {instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[30:20]};
-wire [32] Simm = {instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[30:25], instr[11:7]};
+wire [32] Simm = {instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[30:25], instr[11:7]};
 wire [32] Bimm = {instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[7], instr[30:25], instr[11:8], 1b0};
 wire [32] Jimm = {instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[31], instr[19:12], instr[20], instr[30:21], 1b0};
 
@@ -200,8 +200,9 @@ wire [32] ALUout = case(funct3)
     default: 32h00000000;
 endcase
 
-wire PC_changes = (isJump & (cycle == JUMP1)) | (isBranch & should_branch);
-wire [32] PC_next = isJALR ? adder : PC + (PC_changes ? (isJAL ? Jimm : Bimm) : 4);
+wire is_jmp_cyc = cycle == JUMP1;
+wire PC_changes = (isJump & is_jmp_cyc) | (isBranch & should_branch);
+wire [32] PC_next = (isJALR & is_jmp_cyc) ? adder : PC + (PC_changes ? (isJAL ? Jimm : Bimm) : 4);
 
 clocked clk,clk_n;
 

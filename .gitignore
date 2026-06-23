@@ -13,3 +13,5 @@ Bench/Tune/obj_dir/
 Bench/RISC-V/obj_dir/
 renders/
 *.debug.txt
+Bench/RISC-V/TestHarness/Bench/obj_dir/
+Bench/RISC-V/TestHarness/runs/

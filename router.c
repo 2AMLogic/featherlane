@@ -6,8 +6,8 @@
 #include "techmap.h"
 #include "utils.h"
 #include "stdbridge.h"
-#include "placer.h"
 #include "pdn.h"
+#include "placer.h"
 #include "router.h"
 
 #ifdef VISUALIZE
@@ -434,7 +434,7 @@ uint32_t r_closest_targ_distance(RoutingTarget* target_list, uint16_t num_target
     return closest_dist;
 }
 
-void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
+inline void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
     switch(dir) {
         default:
             break; //What?
@@ -472,11 +472,14 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     int16_t x = source.x;
     int16_t y = source.y;
     uint8_t layer = source.layer;
+    if(x < 0 || y < 0) return 1;
+    if(direction == DIR_UP && layer >= num_layers - 1) return 1;
+    if(direction == DIR_DOWN && layer == 0) return 1;
     const uint8_t is_updown = direction == DIR_UP || direction == DIR_DOWN;
     RoutingTarget* closest_target = NULL;
     uint32_t old_distance = is_updown ? 0 : r_closest_targ_distance(target_list, num_targets, x, y, &closest_target);
     r_apply_dir(direction, &x, &y, &layer);
-    if(layer == 255 || layer >= num_layers) return 1;
+    if(x < 0 || y < 0) return 1;
     if(match_out) {
         match_out->x = x;
         match_out->y = y;
@@ -486,11 +489,13 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     GridCell cell,below_cell,above_cell;
     above_cell = r_get_grid_cell(layers + layer, x, y + 1);
     if(above_cell.cost == OBS_VIA && above_cell.direction == DIR_SPCL) return 1;
-    if(above_cell.cost == OBS_SOURCE_VIA && above_cell.direction == DIR_SPCL && direction != DIR_SOUTH) return 1;
     below_cell = r_get_grid_cell(layers + layer, x, y - 1);
     if(below_cell.cost == OBS_VIA && below_cell.direction == DIR_SPCL) return 1;
     if(below_cell.cost == OBS_SOURCE_VIA && below_cell.direction == DIR_SPCL && direction != DIR_NORTH) return 1;
-
+    if(above_cell.cost == OBS_SOURCE_VIA && above_cell.direction == DIR_SPCL && direction != DIR_SOUTH) return 1;
+    if(below_cell.cost == OBS_PIN && below_cell.direction == DIR_SPCL && x == routing_source.x && y - 1 == routing_source.y && direction != DIR_NORTH) return 1;
+    if(above_cell.cost == OBS_PIN && above_cell.direction == DIR_SPCL && x == routing_source.x && y + 1 == routing_source.y && direction != DIR_SOUTH) return 1;
+    
     cell = r_get_grid_cell(layers + layer, x, y);
     if(cell.direction == DIR_SPCL) {
         for(uint8_t i = 0; i < num_targets; i++) {
@@ -523,17 +528,6 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
         }
     }
 
-    if(layer == 0) {
-        for(uint8_t i = 0; i < 2; i++) {
-            above_cell = r_get_grid_cell(layers, x, i ? (y - 1) : (y + 1));
-            if(above_cell.direction == DIR_SPCL && above_cell.cost == OBS_PIN) {
-                uint8_t is_okay = x == routing_source.x && y == routing_source.y;
-                if(!is_okay) is_okay = r_is_target_pin(target_list, num_targets, x, i ? (y - 1) : (y + 1));
-                if(!is_okay) return 1;
-            }
-        }
-    }
-
     int32_t dist_diff = 0;
     if(is_updown) dist_diff = direction == DIR_DOWN ? -1 : 1;
     else if(closest_target) {
@@ -541,18 +535,12 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
         dist_diff = new_distance - old_distance;
     }
 
-    for(uint8_t k = 0; k < num_layers; k++) for(uint8_t i = 0; i < 3; i++) for(uint8_t j = 0; j < 3; j++) {
-        int16_t x_1 = x - 1 + i;
-        int16_t y_1 = y - 1 + j;
-        GridCell cell3 = r_get_grid_cell(layers + k, x_1, y_1);
+    for(uint8_t i = 0; i < 2; i++) {
+        int16_t x_1 = i == 0 ? x - 1 : x + 1;
+        GridCell cell3 = r_get_grid_cell(layers, x_1, y);
         if(cell3.direction != DIR_SPCL || cell3.cost != OBS_PIN) continue;
-        uint8_t is_fine = x_1 == routing_source.x && y_1 == routing_source.y;
-        if(!is_fine) for(uint8_t i = 0; i < num_targets; i++) {
-            if(target_list[i].x == x_1 && target_list[i].y == y_1) {
-                is_fine = 1;
-                break;
-            }
-        }
+        uint8_t is_fine = x_1 == routing_source.x && y == routing_source.y;
+        if(!is_fine) is_fine = r_is_target_pin(target_list, num_targets, x_1, y);
         if(is_fine) continue;
         cost += pin_penalty; //Penalized for getting too close to a pin
         //return 1;
@@ -775,7 +763,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
             uint8_t route_counter = 0;
-            uint8_t trying_harder = 0;
+            uint8_t trying_harder = 1;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
@@ -1016,12 +1004,17 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     break;
                 }
 
-                for(uint16_t i = 0; i < iter->num_outputs; i++) {
+                for(uint16_t i = 0; i < iter->num_outputs + 1; i++) {
                     if(target_list[i].reached == 0) continue;
                     WavefrontCell fake_source;
                     fake_source.layer = 0;
-                    fake_source.x = target_list[i].x;
-                    fake_source.y = target_list[i].y;
+                    if(i == iter->num_outputs) {
+                        fake_source.x = source_location.x;
+                        fake_source.y = source_location.y;
+                    }else {
+                        fake_source.x = target_list[i].x;
+                        fake_source.y = target_list[i].y;
+                    }
                     cost_t cost = r_closest_targ_distance(target_list, iter->num_outputs, fake_source.x, fake_source.y, NULL);
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
                         r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);

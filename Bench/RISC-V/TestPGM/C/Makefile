@@ -11,7 +11,7 @@ CFLAGS:=-I.
 
 CFLAGS+=-fno-stack-protector
 CFLAGS+=-static-libgcc -fdata-sections -ffunction-sections
-CFLAGS+=-g -O1 $(ARCHFLAGS) -static -ffreestanding
+CFLAGS+=-g -O0 $(ARCHFLAGS) -static -ffreestanding
 LDFLAGS:= -T flatfile.lds -nostdlib -Wl,--gc-sections -lgcc
 
 $(PROJECT).elf : $(OBJECTS)

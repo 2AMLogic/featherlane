@@ -6,8 +6,8 @@
 #include "techmap.h"
 #include "utils.h"
 #include "stdbridge.h"
-#include "placer.h"
 #include "pdn.h"
+#include "placer.h"
 #include "router.h"
 #include "streamout.h"
 

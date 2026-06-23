@@ -1149,6 +1149,14 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     p_optimization_iterations(0, placements, row_buffers, total_gates, io_cells, total_ios, x_limit, scl, core_area, &xorshift_state, effort, inv_temp_decay_rate);
     p_visualize_placement(core_area, scl, placements, 405);
 
+    iter = placements;
+    while(iter) {
+        iter->dirty = 1;
+        iter = iter->next_node;
+    }
+    total_wirelength = p_update_all_wirelengths(placements);
+    LOG_INFO("HPWL %u", total_wirelength);
+
     LOG_INFO("Diode pass");
     iter = placements;
     uint32_t diode_count = 0;
@@ -1163,7 +1171,11 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
                 if(output->cell == scl->diode_cell) continue;
                 int32_t signed_diff = (int32_t)output->x - (int32_t)placement_endx;
                 uint32_t l = signed_diff < 0 ? -signed_diff : signed_diff;
-                if(l > diode_cutoff) {
+                l*= scl->cell_width;
+                signed_diff = (int32_t)output->y - (int32_t)iter->x;
+                l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_width;
+                //Force diodes on IO ports for proper LibreLane top-level integration later
+                if(l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
                     if(!has_output_diode) {
                         has_output_diode = 1;
                         uint8_t ret = p_insert_diode(x_limit, placements, row_buffers, iter, CELL_MAX_INPUTS, scl->diode_cell);

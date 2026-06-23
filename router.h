@@ -2,12 +2,18 @@
 #define ROUTER_H_
 
 #define LARGE_GRID
+#define LARGE_COST
 #define GRID_IN_MEMORY
 
 #ifdef LARGE_GRID
+#ifdef LARGE_COST
 typedef uint32_t cost_t;
-#define MAX_GRID_SIZE 16384
-#define MAX_COST 1000000000
+#define MAX_COST 510000000
+#else
+typedef uint16_t cost_t;
+#define MAX_COST 63000
+#endif
+#define MAX_GRID_SIZE 16000
 #else
 typedef uint16_t cost_t;
 #define MAX_GRID_SIZE 2048
@@ -15,9 +21,9 @@ typedef uint16_t cost_t;
 #endif
 
 typedef struct WavefrontCell {
-    int16_t x;
-    int16_t y;
-    uint8_t layer;
+    uint32_t x: 14,
+    y: 14,
+    layer: 4;
 } WavefrontCell;
 
 typedef struct RoutingStep {
@@ -58,8 +64,13 @@ typedef struct RoutingTarget {
 
 typedef struct GridCell {
 #ifdef LARGE_GRID
+#ifdef LARGE_COST
+    cost_t direction: 3,
+    cost: 29;
+#else
     cost_t cost;
     uint8_t direction;
+#endif
 #else
     uint16_t direction: 3,
     cost: 13;
