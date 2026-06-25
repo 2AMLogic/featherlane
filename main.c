@@ -622,7 +622,7 @@ void shdl_begin(char* infile, char* design_name) {
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
-	Rect core_area = {.width = 2900 /*240*/, .height = 360 /*320*/, .x = 0, .y = 0}; //RV32I
+	Rect core_area = {.width = 2500, .height = 330, .x = 0, .y = 0}; //RV32I
 	//Rect core_area = {.width = 850, .height = 100, .x = 0, .y = 0};
 	const char* layer_names[4];
 	const char* via_names[3];
@@ -664,11 +664,11 @@ void shdl_begin(char* infile, char* design_name) {
 	CellMapping* placements = NULL;
 	const uint32_t resizer_cutoff = 500;
 	const uint32_t fanout_weight = 80;
-	const uint32_t diode_cutoff = 500;
-	const uint32_t tap_spacing = 63;
+	const uint32_t diode_cutoff = 450;
+	const uint32_t tap_spacing = 50;
 	const uint16_t placer_effort = 100;
 	const uint8_t placer_inv_temp_decay_rate = 14;
-	res = place(scl, &pdn, core_area, resizer_cutoff, fanout_weight, diode_cutoff, tap_spacing, placer_effort, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, 0x4343E6A8883B300UL);
+	res = place(scl, &pdn, core_area, resizer_cutoff, fanout_weight, diode_cutoff, tap_spacing, placer_effort, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, 0x696962162169691UL);
 	if(res) {
 		t_free_scl(scl);
 		return;

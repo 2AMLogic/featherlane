@@ -1170,9 +1170,9 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
                 if(output->cell == scl->diode_cell) continue;
                 int32_t signed_diff = (int32_t)output->x - (int32_t)placement_endx;
                 uint32_t l = signed_diff < 0 ? -signed_diff : signed_diff;
-                l*= scl->cell_width;
+                l *= scl->cell_width;
                 signed_diff = (int32_t)output->y - (int32_t)iter->x;
-                l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_width;
+                l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_height;
                 //Force diodes on IO ports for proper LibreLane top-level integration later
                 if(l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
                     if(!has_output_diode) {
@@ -1180,13 +1180,12 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
                         uint8_t ret = p_insert_diode(x_limit, placements, row_buffers, iter, CELL_MAX_INPUTS, scl->diode_cell);
                         if(ret) goto place_free_ret;
                         diode_count++;
-                        uint8_t in_idx;
-                        for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(output->cell_inputs[in_idx] == iter) break;
-                        ret = p_insert_diode(x_limit, placements, row_buffers, output, in_idx, scl->diode_cell);
-                        if(ret) goto place_free_ret;
-                        diode_count++;
                     }
-
+                    uint8_t in_idx;
+                    for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(output->cell_inputs[in_idx] == iter) break;
+                    uint8_t ret = p_insert_diode(x_limit, placements, row_buffers, output, in_idx, scl->diode_cell);
+                    if(ret) goto place_free_ret;
+                    diode_count++;
                 }
             }
         }

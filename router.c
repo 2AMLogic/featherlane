@@ -459,9 +459,10 @@ inline void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
     }
 }
 
-uint8_t r_is_target_pin(RoutingTarget* target_list, uint8_t num_targets, int16_t x, int16_t y) {
+uint8_t r_is_target_pin(RoutingTarget* target_list, uint8_t num_targets, int16_t x, int16_t y, uint8_t* reached) {
     for(uint8_t i = 0; i < num_targets; i++) {
         if(target_list[i].x == x && target_list[i].y == y) {
+            if(reached) *reached = target_list[i].reached;
             return 1;
         }
     }
@@ -491,11 +492,25 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     if(above_cell.cost == OBS_VIA && above_cell.direction == DIR_SPCL) return 1;
     below_cell = r_get_grid_cell(layers + layer, x, y - 1);
     if(below_cell.cost == OBS_VIA && below_cell.direction == DIR_SPCL) return 1;
+    uint8_t above_target_reached = 0;
+    uint8_t below_target_reached = 0;
+    uint8_t is_above_cell_target = r_is_target_pin(target_list, num_targets, x, y + 1, &above_target_reached);
+    uint8_t is_below_cell_target = r_is_target_pin(target_list, num_targets, x, y - 1, &below_target_reached);
     if(below_cell.cost == OBS_SOURCE_VIA && below_cell.direction == DIR_SPCL && direction != DIR_NORTH) return 1;
     if(above_cell.cost == OBS_SOURCE_VIA && above_cell.direction == DIR_SPCL && direction != DIR_SOUTH) return 1;
-    if(below_cell.cost == OBS_PIN && below_cell.direction == DIR_SPCL && x == routing_source.x && y - 1 == routing_source.y && direction != DIR_NORTH) return 1;
-    if(above_cell.cost == OBS_PIN && above_cell.direction == DIR_SPCL && x == routing_source.x && y + 1 == routing_source.y && direction != DIR_SOUTH) return 1;
-    
+    above_cell = r_get_grid_cell(layers, x, y + 1);
+    below_cell = r_get_grid_cell(layers, x, y - 1);
+    if(below_cell.cost == OBS_PIN && below_cell.direction == DIR_SPCL) {
+        if(!is_below_cell_target && (x != routing_source.x || y - 1 != routing_source.y)) return 1;
+        if(x == routing_source.x && y - 1 == routing_source.y && direction != DIR_NORTH) return 1;
+        if(is_below_cell_target && below_target_reached && direction != DIR_NORTH) return 1;
+    }
+    if(above_cell.cost == OBS_PIN && above_cell.direction == DIR_SPCL) {
+        if(!is_above_cell_target && (x != routing_source.x || y + 1 != routing_source.y)) return 1;
+        if(x == routing_source.x && y + 1 == routing_source.y && direction != DIR_SOUTH) return 1;
+        if(is_above_cell_target && above_target_reached && direction != DIR_SOUTH) return 1;
+    }
+
     cell = r_get_grid_cell(layers + layer, x, y);
     if(cell.direction == DIR_SPCL) {
         for(uint8_t i = 0; i < num_targets; i++) {
@@ -507,23 +522,11 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
         return 1; //Obstruction
     }
 
-    //TODO: only force this for certain cells with m2obs
-    //Then apply all via checks further below to cell contact vias as well
-    for(uint8_t i = 0; i < 2; i++) {
-        int16_t check_y = i == 0 ? y - 1 : y + 1;
-        GridCell check_cell = r_get_grid_cell(layers, x, check_y);
-        if(check_cell.cost == OBS_PIN && check_cell.direction == DIR_SPCL) {
-            uint8_t is_okay = x == routing_source.x && check_y == routing_source.y;
-            if(!is_okay) is_okay = r_is_target_pin(target_list, num_targets, x, check_y);
-            if(!is_okay) return 1;
-        }
-    }
-
     if(layer == 1) {
         below_cell = r_get_grid_cell(layers, x, y);
         if(below_cell.direction == DIR_SPCL && below_cell.cost == OBS_PIN) {
             uint8_t is_okay = x == routing_source.x && y == routing_source.y;
-            if(!is_okay) is_okay = r_is_target_pin(target_list, num_targets, x, y);
+            if(!is_okay) is_okay = r_is_target_pin(target_list, num_targets, x, y, NULL);
             if(!is_okay) return 1;
         }
     }
@@ -540,7 +543,7 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
         GridCell cell3 = r_get_grid_cell(layers, x_1, y);
         if(cell3.direction != DIR_SPCL || cell3.cost != OBS_PIN) continue;
         uint8_t is_fine = x_1 == routing_source.x && y == routing_source.y;
-        if(!is_fine) is_fine = r_is_target_pin(target_list, num_targets, x_1, y);
+        if(!is_fine) is_fine = r_is_target_pin(target_list, num_targets, x_1, y, NULL);
         if(is_fine) continue;
         cost += pin_penalty; //Penalized for getting too close to a pin
         //return 1;

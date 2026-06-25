@@ -27,6 +27,22 @@ int main(int argc, char** argv, char** env) {
 	halfclk();
 	halfclk();
 	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
+	halfclk();
 	top.rst_n = 1;
 	
 	for(int i = 0; i < 5400000; i++) {
