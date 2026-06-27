@@ -54,8 +54,9 @@ initial begin
 	memory[13] = 32'h00000041; //Clear accumulator
 	memory[14] = 32'h40000044; //Load 1 to accumulator
 	memory[15] = 32'h40000083; //Add stored value from earlier
-	memory[16] = 32'hC000000F; //Loop until carry set
-	memory[17] = 32'hC0000011; //Infinite loop
+	memory[16] = 32'h97351283; //Store accumulator
+	memory[17] = 32'hC000000F; //Loop until carry set
+	memory[18] = 32'hC0000012; //Infinite loop
 	
 	memory[64] = 32'h00ABCDEF;
 	memory[65] = 32'hFFFFFFFF;
@@ -76,7 +77,8 @@ design_trtl design_trtl(
 	.oeb(oeb),
 	.web(web),
 	.dout(dout),
-	.bus_enable(bus_enable)
+	.bus_enable(bus_enable),
+	.unused()
 );
 
 endmodule

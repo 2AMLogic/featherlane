@@ -4,7 +4,6 @@ meta:
   substituting_steps:
     +Magic.DRC: KLayout.Antenna
     +Checker.MagicDRC: Checker.KLayoutAntenna
-    +Checker.MaxCapViolations: KLayout.Render
 
 DESIGN_NAME: harness
 VERILOG_FILES: ["dir::src/top.v", "dir::../TestPGM/code.v"]

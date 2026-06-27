@@ -1,0 +1,112 @@
+param EXEC2 = 0;
+param MEM1 = 1;
+param MEM2 = 2;
+param EXEC1 = 3;
+
+input clk;
+input clk_n;
+input rst_n;
+input rst_override_n;
+input [16] din;
+
+wire last_hi_mismatch = last_hi_addr != requested_addr[29:15];
+wire in_mem_cycle = (cycle == MEM1 | cycle == MEM2) & !last_hi_mismatch;
+output le = cycle == MEM1 & last_hi_mismatch & clk;
+output oeb = !(in_mem_cycle & !is_write);
+output [16] address = cycle == MEM1 & last_hi_mismatch ? {1b0, requested_addr[29:15]} : {requested_addr[14:0], cycle == MEM2};
+output [16] dout = cycle == MEM1 ? accum[15:0] : accum[31:16];
+output bus_enable = in_mem_cycle & is_write;
+output web = !(in_mem_cycle & is_write & clk);
+
+reg [30] PC;
+reg [32] accum;
+reg carry;
+reg [32] op_buffer;
+reg [30] requested_addr;
+reg is_write;
+reg read_dest;
+reg [32] instr;
+reg [15] last_hi_addr;
+reg [2] cycle;
+
+wire reset = !rst_n | !rst_override_n;
+wire [2] opcode = instr[31:30];
+
+param unused_pins = 7;
+output [unused_pins] unused = unused_pins;
+
+wire [32] pc_inc = PC + 1;
+wire [32] pc_jump = (carry & opcode == 2b11) ? pc_inc : instr[29:0];
+wire [33] adder = {1b0, accum} +[carry] {1b0, op_buffer};
+
+clocked clk, clk_n;
+
+if(reset) begin
+    instr[31:30] <= 2b11;
+    instr[29:0] <= 0; //JCC 0
+    carry <= 1b0;
+    cycle <= EXEC1;
+    last_hi_addr <= 2512;
+end else begin
+    if(cycle == MEM1) begin
+        if(last_hi_mismatch) begin
+            last_hi_addr <= requested_addr[29:15];
+        end else begin
+            if(!is_write) begin
+                if(read_dest) begin
+                    op_buffer[15:0] <= din;
+                end else begin
+                    instr[15:0] <= din;
+                end
+            end
+            cycle <= MEM2;
+        end
+    end
+    if(cycle == MEM2) begin
+        if(is_write) begin
+            cycle <= MEM1;
+            requested_addr <= PC;
+            is_write <= 1b0;
+        end else begin
+            if(read_dest) begin
+                op_buffer[31:16] <= din;
+                cycle <= EXEC2;
+            end else begin
+                instr[31:16] <= din;
+                cycle <= EXEC1;
+            end
+        end
+    end
+    if(cycle == EXEC1) begin
+        cycle <= MEM1;
+        is_write <= opcode == 2b10;
+        requested_addr <= pc_jump;
+        read_dest <= 1b0;
+        if(opcode == 2b11) begin
+            PC <= pc_jump;
+            carry <= 1b0;
+            //if(!carry) begin
+                //accum <= {2b11, pc_inc};
+            //end
+        end
+        if(opcode == 2b10) begin
+            PC <= pc_inc;
+        end
+        if(!opcode[1]) begin
+            read_dest <= 1b1;
+        end
+    end
+    if(cycle == EXEC2) begin
+        PC <= pc_inc;
+        requested_addr <= pc_inc;
+        cycle <= MEM1;
+        is_write <= 1b0;
+        read_dest <= 1b0;
+        if(opcode[0]) begin
+            accum <= adder[31:0];
+            carry <= adder[32];
+        end else begin
+            accum <= ~(accum | op_buffer);
+        end
+    end
+end

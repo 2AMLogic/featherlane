@@ -3,6 +3,11 @@
 
 #define VISUALIZE
 
+#define IO_DIR_WEST 0
+#define IO_DIR_EAST 1
+#define IO_DIR_NORTH 2
+#define IO_DIR_SOUTH 3
+
 typedef struct RowBufferEntry {
     struct CellMapping* cell;
     struct RowBufferEntry* next_node;

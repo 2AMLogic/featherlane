@@ -237,16 +237,18 @@ uint8_t t_load_cell_def(const char* filename, SCL** scl_out) {
     scl->input_cell->name = "input";
     scl->output_cell->name = "output";
     scl->output_cell->num_inputs = 1;
-    scl->input_cell->widths[0] = 2;
-    scl->output_cell->widths[0] = 2;
-    scl->input_cell->output_locs[0].x = 1;
-    scl->input_cell->output_locs[0].y = 1;
-    scl->output_cell->input_locs[0][0].x = 1;
-    scl->output_cell->input_locs[0][0].y = 1;
-    scl->input_cell->m2blockage[0] = 0x80;
-    scl->output_cell->m2blockage[0] = 0x80;
-    scl->input_cell->m2blockage_width[0] = 2;
-    scl->output_cell->m2blockage_width[0] = 2;
+    for(uint8_t i = 0; i < 4; i++) {
+        scl->input_cell->widths[i] = 2;
+        scl->output_cell->widths[i] = 2;
+        scl->input_cell->output_locs[i].x = 1;
+        scl->input_cell->output_locs[i].y = 1;
+        scl->output_cell->input_locs[i][0].x = 1;
+        scl->output_cell->input_locs[i][0].y = 1;
+        scl->input_cell->m2blockage[i] = 0x80;
+        scl->output_cell->m2blockage[i] = 0x80;
+        scl->input_cell->m2blockage_width[i] = 2;
+        scl->output_cell->m2blockage_width[i] = 2;
+    }
     char* temp;
     uint8_t discard;
     uint8_t res = t_read_line(&infile, &temp);

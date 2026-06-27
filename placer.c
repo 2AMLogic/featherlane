@@ -332,6 +332,7 @@ uint8_t p_make_cell_fit_right(uint32_t x_limit, CellMapping* mapping, RowBufferH
         if(next->cell->x + diffx + next_width >= x_limit) return 0;
         next->cell->x += diffx;
         to_fit = next;
+        p_mark_dirty_after_move(next->cell);
     }
     return 0;
 }
@@ -362,6 +363,7 @@ p_fit_l_retry:
         if(prev->cell->x < diffx + 2) return 0;
         prev->cell->x -= diffx;
         to_fit = prev;
+        p_mark_dirty_after_move(prev->cell);
     }
     return 0;
 }
@@ -646,6 +648,11 @@ void p_adjust_buffer_entry_after_shift(RowBufferEntry* entry) {
 
 void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* placements, RowBufferHead** row_buffers, uint32_t total_gates, RowBufferHead* io_cells, uint32_t total_ios, const uint32_t x_limit, const SCL* scl, Rect core_area, Xoshiro256ppState* xorshift_state, uint16_t effort, uint8_t inv_temp_decay_rate) {
     LOG_INFO("Optimizing placement");
+    CellMapping* iter = placements;
+    while(iter) {
+        iter->dirty = 1;
+        iter = iter->next_node;
+    }
     //The most terrible simulated annealing implementation this side of the internet!
     uint64_t temperature = initial_temperature;
     LOG_DEBUG("Initial temperature is %lu", initial_temperature);
@@ -865,7 +872,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         iter = iter->next_node;
     }
     const uint8_t io_width = scl->input_cell->widths[0] > scl->output_cell->widths[0] ? scl->input_cell->widths[0] : scl->output_cell->widths[0];
-    const uint32_t x_limit = core_area.width - widest_cell * 2 - io_width;
+    uint32_t x_limit = core_area.width - widest_cell * 2 - io_width;
     iter = placements;
 
     RowBufferHead** row_buffers = (RowBufferHead**)malloc_c(sizeof(RowBufferHead*) * (core_area.height + 1));
@@ -1127,6 +1134,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         iter = iter->next_node;
     }
     LOG_INFO("Pass!");
+    x_limit += widest_cell;
 
     LOG_INFO("Clock Tree pass");
     uint32_t count = 0;
@@ -1196,6 +1204,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     LOG_INFO("HPWL %u", total_wirelength);
     p_visualize_placement(core_area, scl, placements, 500);
 
+    x_limit = core_area.width - 2;
     LOG_INFO("Shift cells out from underneath PDN straps");
     iter = placements;
     while(iter) {
@@ -1242,7 +1251,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         iter = iter->next_node;
     }
     p_visualize_placement(core_area, scl, placements, 501);
-
+    
     LOG_INFO("Tap insertion");
     for(uint32_t i = 0; i < core_area.height; i++) {
         uint32_t xpos = ((i & 1) == 0 ? 0 : tap_spacing >> 1) + (tap_spacing >> 1);
@@ -1331,7 +1340,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
             if(p_append_cell_to_buffers(placements, fillcell, row_buffers)) goto place_free_ret;
             uint8_t ret = p_make_cell_fit(x_limit, fillcell, row_buffers[fillcell->y]);
             if(!ret) {
-                LOG_ERROR("Unable to fit tap cell on row %u - try increasing available core area", i);
+                LOG_ERROR("Unable to fit PDN spacer cell on row %u - try increasing available core area", i);
                 goto place_free_ret;
             }
             spacer_count++;
@@ -1377,6 +1386,26 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         }
     }
     p_visualize_placement(core_area, scl, placements, 999);
+    
+    LOG_INFO("IO direction labeling");
+    iter = placements;
+    while(iter) {
+        if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) {
+            if(iter->x == 0) {
+                iter->size_idx = IO_DIR_WEST;
+            }else if(iter->x == core_area.width - 2) {
+                iter->size_idx = IO_DIR_EAST;
+            }else if(iter->y == core_area.height - 1) {
+                iter->size_idx = IO_DIR_NORTH;
+            }else if(iter->y == 0) {
+                iter->size_idx = IO_DIR_SOUTH;
+            }else {
+                LOG_ERROR("Found IO cell not at edge of layout (its not supposed to be where it is!)");
+                goto place_free_ret;
+            }
+        }
+        iter = iter->next_node;
+    }
 
     LOG_INFO("Sanity checking netlist...");
     uint8_t sane = 1;

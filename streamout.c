@@ -72,14 +72,14 @@ void s_copy_to_output(ftype* infile, ftype* outfile, const char* header) {
         b_fwrite((const uint8_t*)header, strlen_c(header), outfile);
         b_fwrite((const uint8_t*)" >>\n", 4, outfile);
     }
-	uint8_t buff[32];
-	while(1) {
-		uint32_t read = b_fread(buff, 32, infile);
-		if(read == 0) break;
-		b_fwrite(buff, read, outfile);
-		if(read != 32) break;
-	}
-	b_fclose(infile);
+    uint8_t buff[32];
+    while(1) {
+        uint32_t read = b_fread(buff, 32, infile);
+        if(read == 0) break;
+        b_fwrite(buff, read, outfile);
+        if(read != 32) break;
+    }
+    b_fclose(infile);
 }
 
 uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, StreamoutOpts opts, const char* filename) {
@@ -92,6 +92,8 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     }
     
     Rect routing_area = {.x = 0, .y = 0, .width = core_area.width * scl->cell_width, .height = core_area.height * scl->cell_height};
+    const uint32_t offset_x = opts.routing_width * 2 + opts.track_width;
+    const uint32_t offset_y = opts.routing_height * 2 + opts.track_height;
 
     char strbuff[128];
     b_fwrite((const uint8_t *)magic_header, strlen_c(magic_header), &outfile);
@@ -121,17 +123,16 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
             p.y += iter->y;
             p.x *= opts.routing_width;
             p.y *= opts.routing_height;
-            s_gen_via(&contact_f, &li_f, layer_fs + 0, p.x, p.y, opts.contact_width, 0, 0, opts);
+            s_gen_via(&contact_f, &li_f, layer_fs + 0, p.x + offset_x, p.y + offset_y, opts.contact_width, 0, 0, opts);
         }
-        //TODO: first line at the very start needs to be one shorter to make room for contact
         for(uint8_t i2 = 0; i2 < CELL_MAX_INPUTS; i2++) {
             Routing* r = iter->routings[i2];
             if(r == NULL) continue;
             p = r_effective_input_loc(iter, scl, i2);
             p.x += iter->x;
             p.y += iter->y;
-            uint32_t x = p.x * opts.routing_width;
-            uint32_t y = p.y * opts.routing_height;
+            uint32_t x = p.x * opts.routing_width + offset_x;
+            uint32_t y = p.y * opts.routing_height + offset_y;
             s_gen_via(&contact_f, &li_f, layer_fs + 0, x, y, opts.contact_width, 0, 0, opts);
             uint32_t temp;
             uint32_t temp2;
@@ -208,13 +209,13 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
         const uint32_t j_inc = scl->cell_height * 2;
         uint8_t first_iter = 0;
         if(stripe.type) {
-            sprintf(strbuff, "%s%u %u %u %u\n", magic_rect, stripe.x * opts.routing_width + margin_x, 0, (stripe.x + stripe.width) * opts.routing_width - margin_x, j_inc * opts.routing_height);
+            sprintf(strbuff, "%s%u %u %u %u\n", magic_rect, stripe.x * opts.routing_width + margin_x + offset_x, offset_y, (stripe.x + stripe.width) * opts.routing_width - margin_x + offset_x, j_inc * opts.routing_height + offset_y);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), layer_fs + opts.num_layers - 1);
         }
         for(uint32_t j = stripe.type ? scl->cell_height : 0; j < routing_area.height + (stripe.type ? 0 : scl->cell_height); j += j_inc) {
             for(uint8_t k = 0; k < stripe.width; k++) {
-                uint32_t via_x = (stripe.x + k) * opts.routing_width;
-                uint32_t via_y = j * opts.routing_height - opts.track_height;
+                uint32_t via_x = (stripe.x + k) * opts.routing_width + offset_x;
+                uint32_t via_y = j * opts.routing_height - opts.track_height + offset_y;
                 s_gen_via(&contact_f, &li_f, layer_fs, via_x, via_y, opts.contact_width, k != 0, k != stripe.width - 1, opts);
                 for(uint8_t l = 0; l < opts.num_layers - 1; l++) {
                     s_gen_via(via_fs + l, NULL, layer_fs + l + 1, via_x, via_y, opts.via_width, k != 0, k != stripe.width - 1, opts);
@@ -227,7 +228,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
             if(j + j_inc >= routing_area.height) {
                 end_y = routing_area.height * opts.routing_height + opts.track_height;
             }
-            sprintf(strbuff, "%s%u %u %u %u\n", magic_rect, stripe.x * opts.routing_width + margin_x, start_y, (stripe.x + stripe.width) * opts.routing_width - margin_x, end_y);
+            sprintf(strbuff, "%s%u %u %u %u\n", magic_rect, stripe.x * opts.routing_width + margin_x + offset_x, start_y + offset_y, (stripe.x + stripe.width) * opts.routing_width - margin_x + offset_x, end_y + offset_y);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), layer_fs + opts.num_layers - 1);
         }
     }
@@ -256,6 +257,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
         }
     }
 
+    const char io_dir_names[4][5] = {"io_w", "io_e", "io_n", "io_s"};
     const uint16_t cell_height_units = scl->cell_height * opts.routing_height;
     uint32_t uid = 0;
     uint32_t filler_uid = 0;
@@ -266,11 +268,14 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     while(iter) {
         uint32_t w = iter->cell->widths[iter->size_idx] * opts.routing_width;
         uint8_t w2 = iter->cell->size_options[iter->size_idx];
-        sprintf(strbuff, "%s%s", magic_use, iter->cell->name);
-        b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
-        if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) b_fwrite((const uint8_t *)"  ", 2, &outfile);
-        else {
-            sprintf(strbuff, "%u  ", w2);
+        if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) {
+            uint8_t size_idx_to_use = iter->size_idx;
+            if(size_idx_to_use == IO_DIR_NORTH && (iter->y & 1) != 0) size_idx_to_use = IO_DIR_SOUTH;
+            b_fwrite((const uint8_t *)magic_use, strlen_c(magic_use), &outfile);
+            b_fwrite((const uint8_t *)io_dir_names[size_idx_to_use], strlen_c(io_dir_names[w2]), &outfile);
+            b_fwrite((const uint8_t *)"  ", 2, &outfile);
+        }else {
+            sprintf(strbuff, "%s%s%u  ", magic_use, iter->cell->name, w2);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
         }
         if(iter->cell == scl->fill_cell) {
@@ -301,7 +306,8 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
         int8_t flip = (iter->y & 1) ? -1 : 1;
         uint32_t effective_ypos = iter->y * opts.routing_height;
         if(flip < 0) effective_ypos += cell_height_units;
-        sprintf(strbuff, "%s1 0 %u 0 %d %u\n", magic_transform, iter->x * opts.routing_width, flip, effective_ypos);
+        effective_ypos += offset_y;
+        sprintf(strbuff, "%s1 0 %u 0 %d %u\n", magic_transform, iter->x * opts.routing_width + offset_x, flip, effective_ypos);
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
         sprintf(strbuff, "%s%d %d %d %d\n", magic_box, opts.cell_overhang[0], opts.cell_overhang[1], (int32_t)w + opts.cell_overhang[2], (int32_t)cell_height_units + opts.cell_overhang[3]);
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
@@ -315,7 +321,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
 
         sprintf(strbuff, "%s%s s ", magic_flabel, opts.magic_layer_names[opts.num_layers - 1]);
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
-        sprintf(strbuff, "%u %u %u %u ", stripe.x * opts.routing_width + margin_x, 0, (stripe.x + stripe.width) * opts.routing_width - margin_x, routing_area.height * opts.routing_height);
+        sprintf(strbuff, "%u %u %u %u ", stripe.x * opts.routing_width + margin_x + offset_x, offset_y, (stripe.x + stripe.width) * opts.routing_width - margin_x + offset_x, routing_area.height * opts.routing_height + offset_y);
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
         b_fwrite((const uint8_t *)default_font_def, strlen_c(default_font_def), &outfile);
         sprintf(strbuff, "%s\n", stripe.type == TYPE_PWR ? opts.vdd_name : opts.vss_name);
@@ -331,9 +337,38 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
         if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) {
             sprintf(strbuff, "%s%s s ", magic_flabel, opts.magic_layer_names[0]);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
-            uint32_t xpos = iter->x * opts.routing_width + opts.track_width;
-            uint32_t ypos = iter->y * opts.routing_height + opts.routing_height;
-            sprintf(strbuff, "%u %u %u %u ", xpos, ypos, xpos + opts.routing_width, ypos + opts.routing_height * 5);
+            int32_t xpos = iter->x * opts.routing_width;
+            int32_t ypos = iter->y * opts.routing_height;
+            uint32_t width = opts.routing_width;
+            uint32_t height = opts.routing_height;
+            switch(iter->size_idx) {
+                case IO_DIR_WEST:
+                    height = opts.routing_height * 5;
+                    ypos += opts.routing_height;
+                    xpos -= opts.routing_width * 2 + opts.track_width;
+                    break;
+                case IO_DIR_EAST:
+                    height = opts.routing_height * 5;
+                    ypos += opts.routing_height;
+                    xpos += opts.routing_width * 3 + opts.track_width;
+                    break;
+                case IO_DIR_NORTH:
+                    xpos += opts.track_width;
+                    ypos += opts.cell_size_units.height + opts.routing_height + opts.track_height;
+                    break;
+                case IO_DIR_SOUTH:
+                    xpos += opts.track_width;
+                    ypos -= opts.routing_height * 2 + opts.track_height;
+                    break;
+                default:
+                    xpos += opts.track_width;
+                    ypos += opts.routing_height;
+                    height = opts.routing_height * 5;
+                    break;
+            }
+            xpos += offset_x;
+            ypos += offset_y;
+            sprintf(strbuff, "%d %d %u %u ", xpos, ypos, xpos + width, ypos + height);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
             b_fwrite((const uint8_t *)default_font_def, strlen_c(default_font_def), &outfile);
             if(iter->total_bits != 1) sprintf(strbuff, "%s[%u]\n", iter->printable_name, iter->bit_no);
@@ -348,7 +383,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     }
     b_fwrite((const uint8_t *)magic_properties, strlen_c(magic_properties), &outfile);
     b_fwrite((const uint8_t *)magic_bbox, strlen_c(magic_bbox), &outfile);
-    sprintf(strbuff, "%d %d %u %u\n", -opts.routing_width * 2, -opts.routing_height * 2, (routing_area.width + 2) * opts.routing_width, (routing_area.height + 2) * opts.routing_height);
+    sprintf(strbuff, "%d %d %u %u\n", 0, 0, (routing_area.width + 2) * opts.routing_width + offset_x + opts.track_width, (routing_area.height + 2) * opts.routing_height + offset_y + opts.track_height);
     b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
     b_fwrite((const uint8_t *)magic_end, strlen_c(magic_end), &outfile);
     b_fclose(&outfile);

@@ -15,3 +15,6 @@ renders/
 *.debug.txt
 Bench/RISC-V/TestHarness/Bench/obj_dir/
 Bench/RISC-V/TestHarness/runs/
+Bench/MCPU32/obj_dir/
+Bench/MCPU32/TestHarness/runs/
+Bench/MCPU32/TestHarness/Bench/obj_dir/

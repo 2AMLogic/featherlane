@@ -38,7 +38,8 @@ design_trtl design_trtl(
 	.web_lo(fl_web_lo),
 	.web_hi(fl_web_hi),
 	.dout(fl_dout),
-	.bus_enable(fl_bus_enable)
+	.bus_enable(fl_bus_enable),
+	.unused()
 );
 
 harness harness(
