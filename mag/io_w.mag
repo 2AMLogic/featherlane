@@ -1,0 +1,56 @@
+magic
+tech gf180mcuD
+magscale 1 10
+timestamp 1782677444
+<< nwell >>
+rect -86 354 310 870
+<< pwell >>
+rect -86 -86 310 354
+<< metal1 >>
+rect 0 724 224 844
+rect 56 668 168 672
+rect 56 616 84 668
+rect 136 616 168 668
+rect 56 112 168 616
+rect 0 -60 224 60
+<< via1 >>
+rect 84 616 136 668
+<< metal2 >>
+rect -280 668 168 672
+rect -280 651 84 668
+rect -280 131 -241 651
+rect -185 616 84 651
+rect 136 616 168 668
+rect -185 131 168 616
+rect -280 112 168 131
+<< via2 >>
+rect -241 131 -185 651
+<< metal3 >>
+rect -280 651 -168 672
+rect -280 131 -241 651
+rect -185 131 -168 651
+rect -280 112 -168 131
+<< via3 >>
+rect -241 131 -185 651
+<< metal4 >>
+rect -280 651 -168 672
+rect -280 131 -241 651
+rect -185 131 -168 651
+rect -280 112 -168 131
+<< labels >>
+flabel metal1 s 0 724 224 844 0 FreeSans 400 0 0 0 VDD
+port 1 nsew power bidirectional abutment
+flabel metal1 s 0 -60 224 60 0 FreeSans 400 0 0 0 VSS
+port 4 nsew ground bidirectional abutment
+flabel nwell s 10 734 110 834 0 FreeSans 400 0 0 0 VNW
+port 2 nsew power bidirectional
+flabel pwell s 10 -50 110 50 0 FreeSans 400 0 0 0 VPW
+port 3 nsew ground bidirectional
+<< properties >>
+string FIXED_BBOX 0 0 224 784
+string LEFclass CORE SPACER
+string LEFsite unithd
+string LEFsymmetry X Y
+string MASKHINTS_NPLUS -16 -46 240 354
+string MASKHINTS_PPLUS -16 354 240 830
+<< end >>

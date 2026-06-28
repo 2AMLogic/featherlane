@@ -3,7 +3,7 @@ fl
 *.elf
 *.bin
 *.temp.txt
-*.mag
+design_trtl.mag
 header.gl.v
 header.v
 module.v

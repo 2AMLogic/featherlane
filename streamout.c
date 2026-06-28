@@ -335,7 +335,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     uint32_t port_counter = 3;
     while(iter) {
         if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) {
-            sprintf(strbuff, "%s%s s ", magic_flabel, opts.magic_layer_names[0]);
+            sprintf(strbuff, "%s%s s ", magic_flabel, opts.magic_layer_names[2]);
             b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
             int32_t xpos = iter->x * opts.routing_width;
             int32_t ypos = iter->y * opts.routing_height;
