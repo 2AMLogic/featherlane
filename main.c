@@ -14,6 +14,7 @@
 #include "placer.h"
 #include "router.h"
 #include "streamout.h"
+#include "config.h"
 
 #ifdef VISUALIZE
 #include <stdlib.h>
@@ -628,8 +629,6 @@ void shdl_begin(char* infile, char* design_name) {
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
-	//Rect core_area = {.width = 2500, .height = 330, .x = 0, .y = 0}; //RV32I
-	Rect core_area = {.width = 930, .height = 105, .x = 0, .y = 0}; //MCPU32
 	const char* layer_names[4];
 	const char* via_names[3];
 	layer_names[0] = "metal2";
@@ -659,7 +658,7 @@ void shdl_begin(char* infile, char* design_name) {
 		.vss_name = "VSS",
 		.num_layers = 3
 	};
-	res = pdn_gen(scl, core_area, 150, 211, 3, &pdn);
+	res = pdn_gen(scl, core_area, pdn_margin, pdn_spacing, pdn_width, &pdn);
 	if(res) {
 		t_free_scl(scl);
 		goto flow_err_ret;
@@ -668,24 +667,16 @@ void shdl_begin(char* infile, char* design_name) {
 	clock_mappings[0] = clock_1_mapping;
 	clock_mappings[1] = clock_2_mapping;
 	CellMapping* placements = NULL;
-	const uint32_t resizer_cutoff = 500;
-	const uint32_t fanout_weight = 80;
-	const uint32_t diode_cutoff = 400;
-	const uint32_t tap_spacing = 49;
-	const uint16_t placer_effort = 100;
-	const uint8_t placer_inv_temp_decay_rate = 14;
+
 	//MCPU seed: 0x691213462169691UL
 	//RV: 0x251262162169692UL
-	res = place(scl, &pdn, core_area, resizer_cutoff, fanout_weight, diode_cutoff, tap_spacing, placer_effort, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, 0x691213462169691UL);
+	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
 		t_free_scl(scl);
 		return;
 	}
 	debug_dump_gl(scl, design_name, circuit_outputs);
-	const cost_t against_dir_penalty = 35;
-	const cost_t against_target_penalty = 30;
-	const cost_t via_penalty = 20;
-	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, 200, against_target_penalty, 1, &pdn);
+	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, &pdn);
 	if(res) {
 		free_c(pdn.stripes);
 		t_free_scl(scl);

@@ -1,8 +1,6 @@
 #ifndef PLACER_H_
 #define PLACER_H_
 
-#define VISUALIZE
-
 #define IO_DIR_WEST 0
 #define IO_DIR_EAST 1
 #define IO_DIR_NORTH 2

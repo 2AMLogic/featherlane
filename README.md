@@ -56,4 +56,4 @@ FeatherLane is invoked simply through:
 
 `fl <input file>`
 
-Configuration options, such as core area, are currently hardcoded in main.c, around line 600.
+Configuration options, such as core area, are located in config.h and must be compiled in by doing `make clean && make`.
