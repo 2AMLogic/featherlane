@@ -35,8 +35,8 @@ wire [2] opcode = instr[31:30];
 param unused_pins = 7;
 output [unused_pins] unused = unused_pins;
 
-wire [32] pc_inc = PC + 1;
-wire [32] pc_jump = (carry & opcode == 2b11) ? pc_inc : instr[29:0];
+wire [30] pc_inc = PC + 1;
+wire [30] pc_jump = (carry & opcode == 2b11) ? pc_inc : instr[29:0];
 wire [33] adder = {1b0, accum} +[carry] {1b0, op_buffer};
 
 clocked clk, clk_n;
@@ -85,9 +85,6 @@ end else begin
         if(opcode == 2b11) begin
             PC <= pc_jump;
             carry <= 1b0;
-            //if(!carry) begin
-                //accum <= {2b11, pc_inc};
-            //end
         end
         if(opcode == 2b10) begin
             PC <= pc_inc;

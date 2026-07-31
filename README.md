@@ -4,6 +4,10 @@ FeatherLane is a ultra lightweight RTL-to-Layout flow written in plain C with no
 
 This is only a personal project.
 
+## libpng dependency
+
+There is a dependency on libpng only if FeatherLane is built with visualizations enables. This will cause it to output renders of the placer and router progress in a "renders" directory. To disable this and build without the libpng dependency, edit the Makefile and remove "-DVISUALIZE" from CFLAGS.
+
 ## Limitations
 
 Only the gf180mcuD with the custom 3.3V Standard Cells in `mag/` is supported.

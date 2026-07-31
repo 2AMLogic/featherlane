@@ -60,7 +60,7 @@ param unused_pins = 6;
 output [unused_pins] unused = unused_pins;
 
 wire last_hi_mismatch = last_hi_addr != requested_addr[31:16];
-output le = cycle == MEM1 & last_hi_mismatch & clk;
+#output le = cycle == MEM1 & last_hi_mismatch & clk;
 output [16] address = cycle == MEM1 & last_hi_mismatch ? requested_addr[31:16] : requested_addr[15:0];
 wire in_mem_cycle = (cycle == MEM1 | cycle == MEM2) & !last_hi_mismatch;
 output oeb = !(in_mem_cycle & !is_write);

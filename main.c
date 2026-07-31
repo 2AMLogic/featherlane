@@ -15,6 +15,10 @@
 #include "router.h"
 #include "streamout.h"
 
+#ifdef VISUALIZE
+#include <stdlib.h>
+#endif
+
 void shdl_begin(char* infile, char* design_name);
 
 int main(int argc, char **argv) {
@@ -24,6 +28,11 @@ int main(int argc, char **argv) {
 		LOG_ERROR("Missing input file");
 		return 1;
 	}
+	
+#ifdef VISUALIZE
+	system("rm -rf renders/");
+	system("mkdir renders/");
+#endif
 
 	shdl_begin(argv[1], "design_trtl");
 	return 0;
@@ -620,7 +629,7 @@ void shdl_begin(char* infile, char* design_name) {
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
 	//Rect core_area = {.width = 2500, .height = 330, .x = 0, .y = 0}; //RV32I
-	Rect core_area = {.width = 910, .height = 100, .x = 0, .y = 0}; //MCPU32
+	Rect core_area = {.width = 930, .height = 105, .x = 0, .y = 0}; //MCPU32
 	const char* layer_names[4];
 	const char* via_names[3];
 	layer_names[0] = "metal2";
@@ -665,9 +674,9 @@ void shdl_begin(char* infile, char* design_name) {
 	const uint32_t tap_spacing = 49;
 	const uint16_t placer_effort = 100;
 	const uint8_t placer_inv_temp_decay_rate = 14;
-	//Old seed: 0x696962162169691UL
-	//New seed (AWS): 0x251262162169692UL
-	res = place(scl, &pdn, core_area, resizer_cutoff, fanout_weight, diode_cutoff, tap_spacing, placer_effort, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, 0x251262162169692UL);
+	//MCPU seed: 0x691213462169691UL
+	//RV: 0x251262162169692UL
+	res = place(scl, &pdn, core_area, resizer_cutoff, fanout_weight, diode_cutoff, tap_spacing, placer_effort, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, 0x691213462169691UL);
 	if(res) {
 		t_free_scl(scl);
 		return;

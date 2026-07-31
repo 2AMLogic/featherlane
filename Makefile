@@ -1,7 +1,7 @@
 CC = gcc
 LD = gcc
 
-CCFLAGS += -O3 -g -Wall
+CCFLAGS += -O3 -g -Wall -DVISUALIZE
 LDFLAGS += -lm -lpng
 
 all: fl
