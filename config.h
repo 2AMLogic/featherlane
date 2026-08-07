@@ -20,6 +20,8 @@ const uint32_t diode_threshold = 400; //Threshold value where a diode is inserte
 const uint32_t tap_spacing = 49; //Horizontal spacing (in standard cell grid widths) between tap cells
 const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
+	//MCPU seed: 0x691213462169691UL
+	//RV: 0x251262162169692UL
 const uint64_t placer_seed = 0x691213462169691UL; //Seed for initial random placement
 
 //Router options

@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
 	return 0;
 }
 
+#ifdef VERILOG_DUMPS
 void write_verilog_header(const char* module_name, LogicGenRet* conv_res, ftype* outfile, uint8_t regs) {
 	b_fwrite((uint8_t *)"module ", 7, outfile);
 	b_fwrite((uint8_t *)module_name, strlen_c(module_name), outfile);
@@ -278,6 +279,7 @@ void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outp
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
 }
+#endif
 
 uint8_t techmap_all(GroupedNode* signal_list, SCL* scl) {
 	while(signal_list) {
@@ -408,9 +410,10 @@ void shdl_begin(char* infile, char* design_name) {
 	lg_nand_transform(conv_res->signals_list, 0);
 	lg_nand_transform(conv_res->reg_signals_list, 1);
 	remove_all_dangling_nodes(conv_res->signals_list);
+#ifdef VERILOG_DUMPS
 	gen_verilog_headers(design_name, conv_res);
 	debug_dump_verilog(design_name, conv_res);
-	//b_exit(0);
+#endif
 
 	dynmem_mark();
 	SCL* scl = NULL;
@@ -624,7 +627,9 @@ void shdl_begin(char* infile, char* design_name) {
 		map_free(&cell_counts);
 		LOG_INFO(" ");
 	}
+#ifdef VERILOG_DUMPS
 	debug_dump_gl(scl, design_name, circuit_outputs);
+#endif
 
 	char fn_buff[64];
 	uint32_t strl;
@@ -668,14 +673,14 @@ void shdl_begin(char* infile, char* design_name) {
 	clock_mappings[1] = clock_2_mapping;
 	CellMapping* placements = NULL;
 
-	//MCPU seed: 0x691213462169691UL
-	//RV: 0x251262162169692UL
 	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
 		t_free_scl(scl);
 		return;
 	}
+#ifdef VERILOG_DUMPS
 	debug_dump_gl(scl, design_name, circuit_outputs);
+#endif
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, &pdn);
 	if(res) {
 		free_c(pdn.stripes);
@@ -694,6 +699,7 @@ void shdl_begin(char* infile, char* design_name) {
 		t_free_scl(scl);
 		goto flow_err_ret;
 	}
+	dynmem_stat();
 	LOG_INFO("Flow complete");
 	goto flow_err_ret;
 late_err_ret:

@@ -1,7 +1,7 @@
 CC = gcc
 LD = gcc
 
-CCFLAGS += -O3 -g -Wall -DVISUALIZE
+CCFLAGS += -O3 -g -Wall -DVISUALIZE -DVERILOG_DUMPS -DSTD_MALLOC
 LDFLAGS += -lm -lpng
 
 all: fl
@@ -15,6 +15,6 @@ fl:	$(OBJS)
 	$(LD) -o fl $^ $(LDFLAGS)
 
 clean:
-	 rm -rf *.o shdl
+	 rm -rf *.o fl
 
 .PHONY: all echo clean

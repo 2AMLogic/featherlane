@@ -1074,7 +1074,9 @@ retry_route:
     }
     r_visualize_routing(routing_area, scl, placements, 1001 + total_mappings, num_layers, pdn);
     r_visualize_layers(layers, num_layers, wavefront, 0);
-
+    for(uint8_t i = 0; i < num_layers; i++) free_c(layers[i].grid);
+    free_c(layers);
+    
     return 0;
 route_early_malloc_ret:
 LOG_ERROR("Failed to allocate memory for routing grid");
