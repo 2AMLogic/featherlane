@@ -13,6 +13,7 @@
 #ifdef VISUALIZE
 #include <png.h>
 #include <math.h>
+#include <stdlib.h>
 #endif
 
 Point r_effective_input_loc(CellMapping* mapping, SCL* scl, uint8_t idx) {
@@ -217,18 +218,18 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
     png_set_IHDR(png_ptr, info_ptr, img_width, img_height, 8, PNG_COLOR_TYPE_RGB, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
     row_pointers = png_malloc(png_ptr, img_height * sizeof(png_byte *));
     memset_c((char*)row_pointers, 0, img_height * sizeof(png_byte *));
-    row_layer_counts = malloc_c(sizeof(uint8_t*) * img_height);
+    row_layer_counts = malloc(sizeof(uint8_t*) * img_height);
     memset_c((char*)row_layer_counts, 0, sizeof(uint8_t*) * img_height);
-    row_pixels = malloc_c(sizeof(uint16_t*) * img_height);
+    row_pixels = malloc(sizeof(uint16_t*) * img_height);
     memset_c((char*)row_pixels, 0, sizeof(uint16_t*) * img_height);
     
     for(uint32_t y = 0; y < img_height; y++) {
         png_byte *row = png_malloc(png_ptr, sizeof(uint8_t) * img_width * 3);
         row_pointers[y] = row;
         memset_c((char*)row, 0, sizeof(uint8_t) * img_width * 3);
-        row_layer_counts[y] = malloc_c(sizeof(uint8_t) * img_width);
+        row_layer_counts[y] = malloc(sizeof(uint8_t) * img_width);
         memset_c((char*)row_layer_counts[y], 0, sizeof(uint8_t) * img_width);
-        row_pixels[y] = malloc_c(sizeof(uint16_t) * img_width * 3);
+        row_pixels[y] = malloc(sizeof(uint16_t) * img_width * 3);
         memset_c((char*)row_pixels[y], 0, sizeof(uint16_t) * img_width * 3);
     }
     
@@ -376,11 +377,11 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
     b_fclose(&fp);
     for(uint32_t y = 0; y < img_height; y++) {
         png_free(png_ptr, row_pointers[y]);
-        free_c(row_layer_counts[y]);
-        free_c(row_pixels[y]);
+        free(row_layer_counts[y]);
+        free(row_pixels[y]);
     }
-    free_c(row_layer_counts);
-    free_c(row_pixels);
+    free(row_layer_counts);
+    free(row_pixels);
     png_free(png_ptr, row_pointers);
     png_destroy_write_struct(&png_ptr, &info_ptr);
     return;
@@ -650,11 +651,12 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
         if(layers[i].grid == NULL) goto route_early_malloc_ret;
     }
     uint32_t wavefont_elems = (routing_area.width * routing_area.height);
-    uint32_t wavefront_bytes = (wavefont_elems + 16) * sizeof(WavefrontCell);
+    uint64_t wavefront_bytes = (wavefont_elems + 16) * sizeof(WavefrontCell);
     total_alloc += wavefront_bytes;
     wavefront = (WavefrontCell*)malloc_c(wavefront_bytes);
     if(wavefront == NULL) goto route_early_malloc_ret;
-    LOG_INFO("Allocated %lu KiB for routing of which %u KiB is for the wavefront", total_alloc>>10, wavefront_bytes>>10);
+    LOG_INFO("Allocated %lu KiB for routing of which %lu KiB is for the wavefront", total_alloc>>10, wavefront_bytes>>10);
+    dynmem_stat();
     CellMapping* iter = placements;
     while(iter) {
         //Adjust cell positions to routing grid coordinates
@@ -789,6 +791,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                             free_c(target_list);
                             goto route_dealloc_ret;
                         }
+                        LOG_WARNING("Trying harder");
                         trying_harder = 1;
                         route_counter--;
                         for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
@@ -927,7 +930,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     if(cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) break;
                     else if(cell.direction == DIR_SPCL) {
-                        LOG_ERROR("Ran into obstruction during backtrace at %u(%d %d)", run_layer, run_x, run_y);
+                        LOG_ERROR("Ran into obstruction during backtrace at %u(%d %d) %u", run_layer, run_x, run_y, cell.cost);
                         r_visualize_layers(layers, num_layers, wavefront, 0);
                         free_c(target_list);
                         goto route_dealloc_ret;
@@ -1027,6 +1030,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
 retry_route:
                 uint32_t closest_dist = 0xFFFFFFFF;
                 WavefrontCell closest_pos;
+                //closest_pos.x = source_location.x;
+                //closest_pos.y = source_location.y;
+                //closest_pos.layer = 0;
+                //closest_dist = r_closest_targ_distance(target_list, iter->num_outputs, source_location.x, source_location.y, NULL);
                 for(uint8_t i = 0; i < num_layers; i++) {
                     RoutingGrid* layer = layers + i;
                     for(uint32_t j = 0; j < layer->height; j++) {

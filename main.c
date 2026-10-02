@@ -415,6 +415,7 @@ void shdl_begin(char* infile, char* design_name) {
 	debug_dump_verilog(design_name, conv_res);
 #endif
 
+	dynmem_stat();
 	dynmem_mark();
 	SCL* scl = NULL;
 	res = t_load_cell_def("cells.txt", &scl);
@@ -634,35 +635,6 @@ void shdl_begin(char* infile, char* design_name) {
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
-	const char* layer_names[4];
-	const char* via_names[3];
-	layer_names[0] = "metal2";
-	layer_names[1] = "metal3";
-	layer_names[2] = "metal4";
-	layer_names[3] = "metal5";
-	via_names[0] = "via2";
-	via_names[1] = "via3";
-	via_names[2] = "via4";
-	StreamoutOpts opts = {
-		.cell_size_units = {.width = 112, .height = 784, .x = 0, .y = 0},
-		.magscale = 10,
-		.magic_li_name = "metal1",
-		.magic_contact_name = "via1",
-		.magic_layer_names = layer_names,
-		.magic_via_names = via_names,
-		.routing_width = 112,
-		.routing_height = 112,
-		.track_width = 56,
-		.track_height = 56,
-		.via_width = 56,
-		.contact_width = 52,
-		.via_eol_enclosure = 12,
-		.via_enclosure = 56,
-		.cell_overhang = {-86, -86, 86, 86},
-		.vdd_name = "VDD",
-		.vss_name = "VSS",
-		.num_layers = 3
-	};
 	res = pdn_gen(scl, core_area, pdn_margin, pdn_spacing, pdn_width, &pdn);
 	if(res) {
 		t_free_scl(scl);
@@ -673,6 +645,7 @@ void shdl_begin(char* infile, char* design_name) {
 	clock_mappings[1] = clock_2_mapping;
 	CellMapping* placements = NULL;
 
+	dynmem_stat();
 	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
 		t_free_scl(scl);
@@ -681,6 +654,7 @@ void shdl_begin(char* infile, char* design_name) {
 #ifdef VERILOG_DUMPS
 	debug_dump_gl(scl, design_name, circuit_outputs);
 #endif
+	dynmem_stat();
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, &pdn);
 	if(res) {
 		free_c(pdn.stripes);
