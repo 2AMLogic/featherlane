@@ -768,7 +768,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
             uint8_t route_counter = 0;
-            uint8_t trying_harder = 1;
+            uint8_t trying_harder = 0;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
