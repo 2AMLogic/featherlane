@@ -22,6 +22,6 @@ typedef struct StreamoutOpts {
     uint8_t num_layers;
 } StreamoutOpts;
 
-uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, StreamoutOpts opts, const char* filename);
+uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, StreamoutOpts opts, const char* filename, const char* info_str);
 
 #endif

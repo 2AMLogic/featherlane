@@ -82,7 +82,7 @@ void s_copy_to_output(ftype* infile, ftype* outfile, const char* header) {
     b_fclose(infile);
 }
 
-uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, StreamoutOpts opts, const char* filename) {
+uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, StreamoutOpts opts, const char* filename, const char* info_str) {
     if(opts.num_layers == 0) return 1;
     LOG_INFO("Streaming out to \"%s\"", filename);
     ftype outfile = b_fopen(filename, FILE_DIR_WRITE);
@@ -95,7 +95,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     const uint32_t offset_x = opts.routing_width * 2 + opts.track_width;
     const uint32_t offset_y = opts.routing_height * 2 + opts.track_height;
 
-    char strbuff[128];
+    char strbuff[512];
     b_fwrite((const uint8_t *)magic_header, strlen_c(magic_header), &outfile);
     sprintf(strbuff, "%u\n%s%lu\n", opts.magscale, magic_timestamp, b_time());
     b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
@@ -385,6 +385,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     b_fwrite((const uint8_t *)magic_bbox, strlen_c(magic_bbox), &outfile);
     sprintf(strbuff, "%d %d %u %u\n", 0, 0, (routing_area.width + 2) * opts.routing_width + offset_x + opts.track_width, (routing_area.height + 2) * opts.routing_height + offset_y + opts.track_height);
     b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
+    if(info_str) b_fwrite((const uint8_t *)info_str, strlen_c(info_str), &outfile);
     b_fwrite((const uint8_t *)magic_end, strlen_c(magic_end), &outfile);
     b_fclose(&outfile);
     return 0;
