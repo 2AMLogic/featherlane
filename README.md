@@ -1,16 +1,16 @@
 # FeatherLane
 
-FeatherLane is a ultra lightweight RTL-to-Layout flow written in plain C with no external dependencies except a low number of standard library functions (< 10). Logic is not optimized beyond the most obvious cases (i.e. `A & A`) and the PNR algorithms do not stand up to any series EDA tool. Layouts will be larger than expected unless care is taken during programming.
+FeatherLane is a ultra lightweight RTL-to-Layout flow written in plain C with no external dependencies except a low number of standard library functions (< 10). Logic is not optimized beyond the most obvious cases (i.e. `A & A`) and the PNR algorithms do not stand up to any serious EDA tool. Layouts will be larger than expected unless care is taken during programming.
 
 This is only a personal project.
 
 ## libpng dependency
 
-There is a dependency on libpng only if FeatherLane is built with visualizations enables. This will cause it to output renders of the placer and router progress in a "renders" directory. To disable this and build without the libpng dependency, edit the Makefile and remove "-DVISUALIZE" from CFLAGS.
+There is a dependency on libpng only if FeatherLane is built with visualizations enabled. This will cause it to output renders of the placer and router progress in a "renders" directory. To disable this and build without the libpng dependency, edit the Makefile and remove "-DVISUALIZE" from CFLAGS.
 
 ## Limitations
 
-Only the gf180mcuD with the custom 3.3V Standard Cells in `mag/` is supported.
+Only the gf180mcuD PDK with the custom 3.3V Standard Cells in `mag/` is supported.
 
 There is only one clock domain and no modules. All RTL must live in a single file. The clock is also a pair of signals forming a two-phase, non-overlapping clock.
 

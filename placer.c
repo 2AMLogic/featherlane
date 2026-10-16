@@ -154,7 +154,7 @@ void p_visualize_placement(Rect core_area, SCL* scl, CellMapping* placements, ui
 
     for(uint32_t y = 0; y < img_height; y++) {
         png_byte *row = png_malloc(png_ptr, sizeof(uint8_t) * img_width * 3);
-        row_pointers[y] = row;
+        row_pointers[img_height - y - 1] = row;
         for(uint32_t x = 0; x < img_width; x++) {
             uint32_t rowidx = x * 3;
             row[rowidx] = row[rowidx + 1] = row[rowidx + 2] = 0;

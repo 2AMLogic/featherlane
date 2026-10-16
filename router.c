@@ -157,18 +157,18 @@ void r_visualize_layer(RoutingGrid* layer, WavefrontCell* wavefront, uint32_t wa
                 g = c >> 8;
                 b = c;
             }
-            row_pointers[j][i * 3] = r;
-            row_pointers[j][i * 3 + 1] = g;
-            row_pointers[j][i * 3 + 2] = b;
+            row_pointers[img_height - j - 1][i * 3] = r;
+            row_pointers[img_height - j - 1][i * 3 + 1] = g;
+            row_pointers[img_height - j - 1][i * 3 + 2] = b;
         }
     }
 
     if(wavefront && wavefront_size) {
         for(uint32_t i = 0; i < wavefront_size; i++) {
             if(wavefront[i].layer != layer_no) continue;
-            row_pointers[wavefront[i].y][wavefront[i].x * 3] ^= 0xFF;
-            row_pointers[wavefront[i].y][wavefront[i].x * 3 + 1] ^= 0xFF;
-            row_pointers[wavefront[i].y][wavefront[i].x * 3 + 2] ^= 0xFF;
+            row_pointers[img_height - 1 - wavefront[i].y][wavefront[i].x * 3] ^= 0xFF;
+            row_pointers[img_height - 1 - wavefront[i].y][wavefront[i].x * 3 + 1] ^= 0xFF;
+            row_pointers[img_height - 1 - wavefront[i].y][wavefront[i].x * 3 + 2] ^= 0xFF;
         }
     }
 
@@ -251,13 +251,13 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             for(uint32_t j = 0; j < ref.width; j++) {
                 uint32_t x = j + ref.x;
                 if(i == 0 || j == 0 || i == ref.height - 1 || j == ref.width - 1) {
-                    row_pointers[y][x*3] = faded ? 96 : 255;
-                    row_pointers[y][x*3+1] = faded ? 96 : 255;
-                    row_pointers[y][x*3+2] = faded ? 96 : 255;
+                    row_pointers[img_height - y - 1][x*3] = faded ? 96 : 255;
+                    row_pointers[img_height - y - 1][x*3+1] = faded ? 96 : 255;
+                    row_pointers[img_height - y - 1][x*3+2] = faded ? 96 : 255;
                 }else {
-                    row_pointers[y][x*3] = is_clock ? 64 : (faded ? 24 : 64);
-                    row_pointers[y][x*3+1] = is_clock ? 196 : (faded ? 24 : 64);
-                    row_pointers[y][x*3+2] = is_clock ? 196 : (faded ? 24 : 64);
+                    row_pointers[img_height - y - 1][x*3] = is_clock ? 64 : (faded ? 24 : 64);
+                    row_pointers[img_height - y - 1][x*3+1] = is_clock ? 196 : (faded ? 24 : 64);
+                    row_pointers[img_height - y - 1][x*3+2] = is_clock ? 196 : (faded ? 24 : 64);
                 }
             }
         }
@@ -337,9 +337,9 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
         for(uint64_t x = 0; x < img_width; x++) {
             uint8_t div = row_layer_counts[y][x];
             if(div == 0) continue;
-            row_pointers[y][x*3] = row_pixels[y][x*3] / div;
-            row_pointers[y][x*3+1] = row_pixels[y][x*3+1] / div;
-            row_pointers[y][x*3+2] = row_pixels[y][x*3+2] / div;
+            row_pointers[img_height - y - 1][x*3] = row_pixels[y][x*3] / div;
+            row_pointers[img_height - y - 1][x*3+1] = row_pixels[y][x*3+1] / div;
+            row_pointers[img_height - y - 1][x*3+2] = row_pixels[y][x*3+2] / div;
         }
     }
 
@@ -349,18 +349,18 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
         uint32_t x = (p.x + iter->x) * 3 + 1;
         uint32_t y = (p.y + iter->y) * 3 + 1;
         if(p.x != 0 && p.y != 0) {
-            row_pointers[y][x*3] = 255;
-            row_pointers[y][x*3+1] = 32;
-            row_pointers[y][x*3+2] = 255;
+            row_pointers[img_height - y - 1][x*3] = 255;
+            row_pointers[img_height - y - 1][x*3+1] = 32;
+            row_pointers[img_height - y - 1][x*3+2] = 255;
         }
         for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
             p = r_effective_input_loc(iter, scl, i);
             if(p.x == 0 && p.y == 0) continue;
             x = (p.x + iter->x) * 3 + 1;
             y = (p.y + iter->y) * 3 + 1;
-            row_pointers[y][x*3] = 32;
-            row_pointers[y][x*3+1] = 255;
-            row_pointers[y][x*3+2] = 32;
+            row_pointers[img_height - y - 1][x*3] = 32;
+            row_pointers[img_height - y - 1][x*3+1] = 255;
+            row_pointers[img_height - y - 1][x*3+2] = 32;
         }
         
         iter = iter->next_node;
@@ -768,7 +768,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
             uint8_t route_counter = 0;
-            uint8_t trying_harder = 0;
+            uint8_t trying_harder = 1;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
@@ -791,7 +791,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                             free_c(target_list);
                             goto route_dealloc_ret;
                         }
-                        LOG_WARNING("Trying harder");
+                        LOG_WARNING("Retrying with extra sources...");
                         trying_harder = 1;
                         route_counter--;
                         for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
@@ -1001,7 +1001,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
 
                 if(all_done) {
                     float new_percent = (float)routed / (float)total_mappings * 100.0f;
-                    if(new_percent - last_percent > 1 || new_percent >= 99.9f) {
+                    if(new_percent - last_percent > 10 || new_percent >= 99.9f) {
                         LOG_INFO("%f%% | %u/%u | WL %lu", new_percent, routed, total_mappings, total_wl);
                         last_percent = new_percent;
                         r_visualize_routing(routing_area, scl, placements, 1000 + routed, num_layers, pdn);
@@ -1011,13 +1011,13 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 }
 
                 for(uint16_t i = 0; i < iter->num_outputs + 1; i++) {
-                    if(target_list[i].reached == 0) continue;
                     WavefrontCell fake_source;
                     fake_source.layer = 0;
                     if(i == iter->num_outputs) {
                         fake_source.x = source_location.x;
                         fake_source.y = source_location.y;
                     }else {
+                        if(target_list[i].reached == 0) continue;
                         fake_source.x = target_list[i].x;
                         fake_source.y = target_list[i].y;
                     }
@@ -1030,10 +1030,6 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
 retry_route:
                 uint32_t closest_dist = 0xFFFFFFFF;
                 WavefrontCell closest_pos;
-                //closest_pos.x = source_location.x;
-                //closest_pos.y = source_location.y;
-                //closest_pos.layer = 0;
-                //closest_dist = r_closest_targ_distance(target_list, iter->num_outputs, source_location.x, source_location.y, NULL);
                 for(uint8_t i = 0; i < num_layers; i++) {
                     RoutingGrid* layer = layers + i;
                     for(uint32_t j = 0; j < layer->height; j++) {
@@ -1063,7 +1059,7 @@ retry_route:
                         }
                     }
                 }
-                if(!trying_harder) {
+                if(!trying_harder && closest_dist != 0xFFFFFFFF) {
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
                         r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
                     }

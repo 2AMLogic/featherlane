@@ -1,10 +1,10 @@
 #ifndef ROUTER_H_
 #define ROUTER_H_
 
+//#define GRID_IN_MEMORY
+
 #define LARGE_GRID
 #define LARGE_COST
-#define GRID_IN_MEMORY
-
 #ifdef LARGE_GRID
 #ifdef LARGE_COST
 typedef uint32_t cost_t;

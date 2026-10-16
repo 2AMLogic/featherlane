@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "dynmem.h"
+#include "logger.h"
 
 #ifdef STD_MALLOC
 #include <stdlib.h>
@@ -118,7 +119,7 @@ void free_c(const void *ptr) {
 		if(iter->magic != HEAP_MAGIC_VAL) {
 			LOG_ERROR("Corrupt heap canary encountered");
 			b_exit(1);
-			return NULL;
+			return;
 		}
 		if(iter == hdr) {
 			if(prev && prev->free) {
@@ -130,21 +131,6 @@ void free_c(const void *ptr) {
 				hdr->size += hdr->next->size + sizeof(DHeader);
 				hdr->next = hdr->next->next;
 			}
-			
-			/*printf("~~~~~~~~~~~~~~~~~~~ %lx\r\n", heapmem);
-			DHeader* iter = (DHeader*)heapmem;
-			while(iter) {
-				if(iter->magic != HEAP_MAGIC_VAL) {
-					LOG_ERROR("Corrupt heap canary encountered");
-					b_exit(1);
-				}
-				if(iter->next == iter) {
-					LOG_ERROR("Cyclical reference on heap encountered");
-					b_exit(1);
-				}
-				printf("%lx - %u %c\r\n", (uint64_t)iter, iter->size, iter->free ? 'f' : 'a');
-				iter = iter->next;
-			}*/
 			return;
 		}
 		prev = iter;
