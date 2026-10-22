@@ -225,6 +225,28 @@ assign Y = !(A | B | C);
 
 endmodule
 
+module fl_gf180mcu_as_sc_mcu7t3v3__nor3b_2(
+	input A,
+	input B,
+	input C,
+	output Y
+);
+
+assign Y = !((!A) | B | C);
+
+endmodule
+
+module fl_gf180mcu_as_sc_mcu7t3v3__nor3bb_2(
+	input A,
+	input B,
+	input C,
+	output Y
+);
+
+assign Y = !((!A) | B | (!C));
+
+endmodule
+
 module fl_gf180mcu_as_sc_mcu7t3v3__and2_2(
 	input A,
 	input B,
@@ -252,6 +274,28 @@ module fl_gf180mcu_as_sc_mcu7t3v3__or2_2(
 );
 
 assign Y = A | B;
+
+endmodule
+
+module fl_gf180mcu_as_sc_mcu7t3v3__or3_2(
+	input A,
+	input B,
+	input C,
+	output Y
+);
+
+assign Y = A | B | C;
+
+endmodule
+
+module fl_gf180mcu_as_sc_mcu7t3v3__or3_4(
+	input A,
+	input B,
+	input C,
+	output Y
+);
+
+assign Y = A | B | C;
 
 endmodule
 

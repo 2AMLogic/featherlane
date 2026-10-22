@@ -40,7 +40,7 @@ wire [31:0] mem_read_word = memory[mem_addr[14:1]] & {32{!oeb}} & {32{!bus_enabl
 initial begin
 	memory[0] = 32'h00000041; //Clear accumulator
 	memory[1] = 32'h40000040; //Load ABCDEF to accumulator
-	memory[2] = 32'h40000042; //Add 16 to accumulator
+	memory[2] = 32'h40000042; //Add 16h to accumulator
 	memory[3] = 32'h40000041; //Decrement accumulator
 	memory[4] = 32'h80000083; //Store accumulator
 	memory[5] = 32'h00000041; //Clear accumulator
