@@ -402,7 +402,7 @@ uint8_t t_load_cell_def(const char* filename, SCL** scl_out) {
         /*LOG_WARNING("%s", name);
         log_warning_line_start();
         for(uint8_t i = 0; i < 4; i++) {
-            printf("(%lu %lu) ", output_locs[i].x, output_locs[i].y);
+            printf("(%d %d) ", output_locs[i].x, output_locs[i].y);
         }
         log_line_end();*/
         

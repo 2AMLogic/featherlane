@@ -27,7 +27,7 @@ void dynmem_stat(void) {
 #include "logger.h"
 #include "stdbridge.h"
 
-#define HEAP_SIZE 128*1024*1024
+#define HEAP_SIZE 256*1024*1024
 #define HEAP_MAGIC_VAL 0xFEEB0A0A
 
 uint8_t heapmem[HEAP_SIZE];
@@ -90,7 +90,7 @@ void *malloc_c(uint32_t size) {
 			iter->free = 0;
 			iter->size = size;
 			iter->version = version;
-			total_alloc += size;
+			total_alloc += size + sizeof(DHeader);
 			if(total_alloc > peak_alloc) peak_alloc = total_alloc;
 			return (uint8_t*)iter + sizeof(DHeader);
 		}
@@ -112,7 +112,7 @@ void free_c(const void *ptr) {
 		b_exit(1);
 	}
 	hdr->free = 1;
-	total_alloc -= hdr->size;
+	total_alloc -= hdr->size + sizeof(DHeader);
 	DHeader* prev = NULL;
 	DHeader* iter = (DHeader*)heapmem;
 	while(iter) {

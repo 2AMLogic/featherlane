@@ -655,19 +655,24 @@ void shdl_begin(char* infile, char* design_name) {
 	debug_dump_gl(scl, design_name, circuit_outputs);
 #endif
 	dynmem_stat();
-	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, &pdn);
+	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, ugly_routing, &pdn);
 	if(res) {
 		free_c(pdn.stripes);
 		t_free_scl(scl);
 		goto flow_err_ret;
 	}
+	memset_c(fn_buff, 0, 64);
 	strl = strlen_c(design_name);
 	if(strl > 58) strl = 58;
 	memcpy_c(fn_buff, design_name, strl);
 	memcpy_c(fn_buff + strl, ".mag", 4);
-	fn_buff[strl + 5] = 0;
+	fn_buff[strl + 4] = 0;
 	for(uint32_t i = 0; i < strl; i++) if(fn_buff[i] == '/') fn_buff[i] = '_';
-	res = streamout(placements, scl, core_area, &pdn, opts, fn_buff);
+	{
+		char strbuff[512];
+		sprintf(strbuff, "string parameters width %u height %u pdn_margin %u pdn_spacing %u pdn_width %u resizer_threshold %u fanout_weight %u diode_threshold %u tap_spacing %u placer_effort_pct %u placer_inv_temp_decay_rate %u placer_seed %lu against_dir_penalty %u against_target_penalty %u via_penalty %u pin_penalty %u min_via_spacing %u ugly_routing %u\n", core_area.width, core_area.height, pdn_margin, pdn_spacing, pdn_width, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, placer_seed, against_dir_penalty, against_target_penalty, via_penalty, pin_penalty, min_via_spacing, !!ugly_routing);
+		res = streamout(placements, scl, core_area, &pdn, opts, fn_buff, strbuff);
+	}
 	if(res) {
 		free_c(pdn.stripes);
 		t_free_scl(scl);

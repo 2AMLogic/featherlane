@@ -1,7 +1,7 @@
 #ifndef ROUTER_H_
 #define ROUTER_H_
 
-//#define GRID_IN_MEMORY
+#define GRID_IN_MEMORY
 
 #define LARGE_GRID
 #define LARGE_COST
@@ -86,6 +86,6 @@ typedef struct RoutingGrid {
 
 Point r_effective_input_loc(CellMapping* mapping, SCL* scl, uint8_t idx);
 Point r_effective_output_loc(CellMapping* mapping, SCL* scl);
-uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, PDN* pdn);
+uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, uint8_t fast_and_ugly, PDN* pdn);
 
 #endif

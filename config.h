@@ -4,8 +4,9 @@
 //Note: some configuration is in cells.txt
 
 //Core are size (in standard cells grid units)
-//const Rect core_area = {.width = 2500, .height = 330, .x = 0, .y = 0}; //RV32I
-const Rect core_area = {.width = 930, .height = 105, .x = 0, .y = 0}; //MCPU32
+const Rect core_area = {.width = 2495, .height = 325, .x = 0, .y = 0}; //RV32I
+//const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
+//const Rect core_area = {.width = 600, .height = 70, .x = 0, .y = 0}; //VGA3
 
 //PDN Options
 //All units in routing grid width
@@ -20,16 +21,17 @@ const uint32_t diode_threshold = 400; //Threshold value where a diode is inserte
 const uint32_t tap_spacing = 49; //Horizontal spacing (in standard cell grid widths) between tap cells
 const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
-	//MCPU seed: 0x691213462169691UL
-	//RV: 0x251262162169692UL
-const uint64_t placer_seed = 0x691213462169691UL; //Seed for initial random placement
+	//MCPU and VGA3 seed: 0x69141FB62169694UL
+	//RV: 0x351F89C62169ABCDUL
+const uint64_t placer_seed = 0x351F89C62169ABCDUL; //Seed for initial random placement
 
 //Router options
 const cost_t against_dir_penalty = 35; //Cost penalty when routing against preferred direction
 const cost_t against_target_penalty = 30; //Cost penalty when routing away from the target
-const cost_t via_penalty = 20; //Cost penalty when a via is placed
+const cost_t via_penalty = 18; //Cost penalty when a via is placed
 const cost_t pin_penalty = 200; //Cost panelty when a route passes close to a unrelated pin
 const uint8_t min_via_spacing = 1; //Minimum spacing between vias in routing grid units - a value of zero takes a lot longer to route, but may increase the possible routing density
+const uint8_t ugly_routing = 0;
 
 //Streamout options
 //All size and length values are in magic internal units for the specified magscale

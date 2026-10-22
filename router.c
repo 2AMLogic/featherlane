@@ -300,6 +300,10 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             for(uint8_t j = 0; j < r->num_steps; j++) {
                 RoutingStep step = r->steps[j];
                 for(uint16_t k = 0; k < step.len * 3; k++) {
+                    if(p.y < 0 || p.x < 0 || p.y >= img_height || p.x >= img_width) {
+                        LOG_WARNING("OUT OF BOUNDS!");
+                        continue;
+                    }
                     row_pixels[p.y][p.x*3] += layer_reds[layer/3];
                     row_pixels[p.y][p.x*3+1] += layer_greens[layer/3];
                     row_pixels[p.y][p.x*3+2] += layer_blues[layer/3];
@@ -348,6 +352,11 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
         Point p = r_effective_output_loc(iter, scl);
         uint32_t x = (p.x + iter->x) * 3 + 1;
         uint32_t y = (p.y + iter->y) * 3 + 1;
+        if(y >= img_height || x >= img_width) {
+            LOG_WARNING("OUT OF BOUNDS!");
+            iter = iter->next_node;
+            continue;
+        }
         if(p.x != 0 && p.y != 0) {
             row_pointers[img_height - y - 1][x*3] = 255;
             row_pointers[img_height - y - 1][x*3+1] = 32;
@@ -628,7 +637,7 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     return 0; //Expansion complete
 }
 
-uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, PDN* pdn) {
+uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, uint8_t fast_and_ugly, PDN* pdn) {
     Rect routing_area = {.x = 0, .y = 0, .width = core_area.width * scl->cell_width, .height = core_area.height * scl->cell_height};
     if(routing_area.width >= MAX_GRID_SIZE || routing_area.height >= MAX_GRID_SIZE) {
         LOG_ERROR("Max grid size exceeded!");
@@ -658,11 +667,40 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
     LOG_INFO("Allocated %lu KiB for routing of which %lu KiB is for the wavefront", total_alloc>>10, wavefront_bytes>>10);
     dynmem_stat();
     CellMapping* iter = placements;
+    uint32_t total_count = 0;
     while(iter) {
+        total_count++;
         //Adjust cell positions to routing grid coordinates
         iter->x *= scl->cell_width;
         iter->y *= scl->cell_height;
         iter = iter->next_node;
+    }
+    LOG_INFO("Sorting by estimated wire length");
+    while(1) {
+        uint32_t swapped = 0;
+        total_count--;
+        iter = placements->next_node;
+        uint32_t i = 0;
+        while(iter) {
+            i++;
+            if(i == total_count) break;
+            if(iter->next_node->wire_len < iter->wire_len) {
+                CellMapping* prev = iter->prev_node;
+                CellMapping* next = iter->next_node;
+                CellMapping* nextnext = next->next_node;
+                if(nextnext) nextnext->prev_node = iter;
+                if(prev) prev->next_node = next;
+                iter->prev_node = next;
+                next->next_node = iter;
+                iter->next_node = nextnext;
+                next->prev_node = prev;
+                swapped++;
+                continue;
+            }
+            iter = iter->next_node;
+        }
+        total_count--;
+        if(swapped == 0 || total_count == 1) break;
     }
     LOG_INFO("Obstruction placement");
     iter = placements;
@@ -767,12 +805,13 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
 
             for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
-            uint8_t route_counter = 0;
-            uint8_t trying_harder = 1;
+            //uint8_t route_counter = 0;
+            uint8_t trying_harder = !fast_and_ugly;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
-                route_counter++;
+                //route_counter++;
+                
                 //Expand
                 uint8_t target_idx = 0xFF;
                 uint8_t run_dir = 0;
@@ -793,7 +832,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         }
                         LOG_WARNING("Retrying with extra sources...");
                         trying_harder = 1;
-                        route_counter--;
+                        //route_counter--;
                         for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
                         goto retry_route;
                     }
@@ -993,15 +1032,33 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         GridCell cell = r_get_grid_cell(layers + run_layer, run_x, run_y);
                         if(cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) continue;
                         uint8_t is_updown = s.direction == DIR_UP || s.direction == DIR_DOWN;
-                        r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE);
-                        if(s.direction == DIR_UP) r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
-                        if(s.direction == DIR_DOWN) r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                        if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
+                            LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
+                            free_c(target_list);
+                            goto route_early_malloc_ret;
+                        }
+                        if(s.direction == DIR_UP) {
+                            if(run_layer <= 0) {
+                                LOG_ERROR("Invalid Up-Via found during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(target_list);
+                                goto route_early_malloc_ret;
+                            }
+                            r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                        }
+                        if(s.direction == DIR_DOWN) {
+                            if(run_layer + 1 >= num_layers) {
+                                LOG_ERROR("Invalid Down-Via found during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(target_list);
+                                goto route_early_malloc_ret;
+                            }
+                            r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                        }
                     }
                 }
 
                 if(all_done) {
                     float new_percent = (float)routed / (float)total_mappings * 100.0f;
-                    if(new_percent - last_percent > 10 || new_percent >= 99.9f) {
+                    if(new_percent - last_percent > 2 || new_percent >= 99.0f) {
                         LOG_INFO("%f%% | %u/%u | WL %lu", new_percent, routed, total_mappings, total_wl);
                         last_percent = new_percent;
                         r_visualize_routing(routing_area, scl, placements, 1000 + routed, num_layers, pdn);
