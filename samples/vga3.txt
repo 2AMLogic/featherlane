@@ -1,0 +1,54 @@
+param H_DISPLAY = 640;
+param H_BACK = 48;
+param H_FRONT = 16;
+param H_SYNC = 96;
+param V_DISPLAY = 480;
+param V_TOP = 33;
+param V_BOTTOM = 10;
+param V_SYNC = 2;
+param H_SYNC_START = H_DISPLAY + H_FRONT;
+param H_SYNC_END = H_DISPLAY + H_FRONT + H_SYNC - 1;
+param H_MAX = H_DISPLAY + H_BACK + H_FRONT + H_SYNC - 1;
+param V_SYNC_START = V_DISPLAY + V_BOTTOM;
+param V_SYNC_END = V_DISPLAY + V_BOTTOM + V_SYNC - 1;
+param V_MAX = V_DISPLAY + V_TOP + V_BOTTOM + V_SYNC - 1;
+
+input clk;
+input clk_n;
+input io_in;
+input rst_override_n;
+wire rst_n = rst_override_n & io_in;
+
+output hsync = hsync_r;
+output vsync = vsync_r;
+output [24] rgb = (((vpos > V_DISPLAY - 5) | (vpos < 5)) & display_on) ? ~{lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0], lfsr[0]} : {R, G, B};
+
+reg last_vsync;
+reg [10] hpos;
+reg [10] vpos;
+reg hsync_r;
+reg vsync_r;
+reg [12] lfsr;
+reg [10] counter;
+
+wire display_on = (hpos < H_DISPLAY) & (vpos < V_DISPLAY);
+
+wire hmaxxed = (hpos == H_MAX) | !rst_n;
+wire vmaxxed = (vpos == V_MAX) | !rst_n;
+
+wire [10] moving_x = hpos + counter;
+wire [8] R = ~(display_on ? {moving_x[4:1], vpos[4:1]} : 0);
+wire [8] G = ~(display_on ? {moving_x[5:2], vpos[5:2]} : 0);
+wire [8] B = ~(display_on ? {moving_x[6:3], vpos[6:3]} : 0);
+
+clocked clk, clk_n;
+
+lfsr <= rst_n ? {lfsr[10:0], lfsr[11] ^ lfsr[10] ^ lfsr[7] ^ lfsr[5]} : 1;
+hsync_r <= ~(hpos >= H_SYNC_START & hpos <= H_SYNC_END);
+vsync_r <= ~(vpos >= V_SYNC_START & vpos <= V_SYNC_END);
+last_vsync <= vsync_r;
+hpos <= hmaxxed ? 0 : hpos + 1;
+if(hmaxxed) begin
+	vpos <= vmaxxed ? 0 : vpos + 1;
+end
+counter <= rst_n ? ((!last_vsync & vsync_r) ? counter + 1 : counter) : 0;

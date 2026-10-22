@@ -8,6 +8,7 @@ input clk_n;
 input rst_n;
 input rst_override_n;
 input [16] din;
+input [7] port_in;
 
 wire last_hi_mismatch = last_hi_addr != requested_addr[29:15];
 wire in_mem_cycle = (cycle == MEM1 | cycle == MEM2) & !last_hi_mismatch;
@@ -16,7 +17,7 @@ output oeb = !(in_mem_cycle & !is_write);
 output [16] address = cycle == MEM1 & last_hi_mismatch ? {1b0, requested_addr[29:15]} : {requested_addr[14:0], cycle == MEM2};
 output [16] dout = cycle == MEM1 ? accum[15:0] : accum[31:16];
 output bus_enable = in_mem_cycle & is_write;
-output web = !(in_mem_cycle & is_write & clk);
+output web = !(in_mem_cycle & is_write & clk & !is_gpio_range);
 
 reg [30] PC;
 reg [32] accum;
@@ -29,11 +30,17 @@ reg [32] instr;
 reg [15] last_hi_addr;
 reg [2] cycle;
 
+wire is_gpio_range = requested_addr[29:2] == 28hFFFFFFF;
+
 wire reset = !rst_n | !rst_override_n;
 wire [2] opcode = instr[31:30];
 
-param unused_pins = 7;
-output [unused_pins] unused = unused_pins;
+reg [7] port_dir_reg;
+reg [7] port_reg;
+output [7] port_out = port_reg;
+output [7] port_dir = port_dir_reg;
+reg [12] dac_reg;
+output [12] dac = dac_reg;
 
 wire [30] pc_inc = PC + 1;
 wire [30] pc_jump = (carry & opcode == 2b11) ? pc_inc : instr[29:0];
@@ -47,6 +54,8 @@ if(reset) begin
     carry <= 1b0;
     cycle <= EXEC1;
     last_hi_addr <= 2512;
+    port_dir_reg <= 0;
+    dac_reg <= 0;
 end else begin
     if(cycle == MEM1) begin
         if(last_hi_mismatch) begin
@@ -54,7 +63,7 @@ end else begin
         end else begin
             if(!is_write) begin
                 if(read_dest) begin
-                    op_buffer[15:0] <= din;
+                    op_buffer[15:0] <= is_gpio_range & requested_addr[0] ? port_in : din;
                 end else begin
                     instr[15:0] <= din;
                 end
@@ -64,6 +73,15 @@ end else begin
     end
     if(cycle == MEM2) begin
         if(is_write) begin
+            if(is_gpio_range & requested_addr[0] & requested_addr[1]) begin
+                port_reg <= accum[6:0];
+            end
+            if(is_gpio_range & !requested_addr[0] & requested_addr[1]) begin
+                port_dir_reg <= accum[6:0];
+            end
+            if(is_gpio_range & !requested_addr[1]) begin
+                dac_reg <= accum[11:0];
+            end
             cycle <= MEM1;
             requested_addr <= PC;
             is_write <= 1b0;

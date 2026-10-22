@@ -3,6 +3,7 @@ input clk_n;
 input rst_n;
 
 input [16] din;
+input [6] port_in;
 
 reg [32] PC;
 reg [32] x1;
@@ -56,8 +57,13 @@ param LOAD = 4;
 param SHIFT1 = 5;
 param JUMP1 = 6;
 
-param unused_pins = 6;
-output [unused_pins] unused = unused_pins;
+reg flag;
+reg [6] port_dir_reg;
+reg [6] port_reg;
+output [6] port_dir = port_dir_reg;
+output [6] port_out = flag ? x6 : port_reg;
+reg [12] dac_reg;
+output [12] dac = dac_reg;
 
 wire last_hi_mismatch = last_hi_addr != requested_addr[31:16];
 output le = cycle == MEM1 & last_hi_mismatch & clk;
@@ -216,6 +222,9 @@ if(!rst_n) begin
     cycle          <= FETCH;
     shift_res      <= 0;
     last_hi_addr   <= 621;
+    flag           <= 0;
+    port_dir_reg   <= 0;
+    dac_reg        <= 0;
 end else begin
     if(cycle == MEM1) begin
         if(last_hi_mismatch) begin
@@ -292,6 +301,18 @@ end else begin
             shift_res <= aluIn1;
             shift_counter <= shift_amount;
             cycle <= SHIFT1;
+        end
+        if(isSYSTEM & funct3 == 0 & funct12 == 1) begin
+            if(x6[0] & x6[1]) begin
+                flag <= x6[2];
+            end else if(x6[0] & !x6[1]) begin
+                port_dir_reg <= x6[7:2];
+                port_reg <= x6[13:8];
+                writeback_loc <= 6;
+                shift_res <= port_in;
+            end else if(!x6[0] & x6[1]) begin
+                dac_reg <= x6[13:2];
+            end
         end
     end
     if(cycle == LOAD) begin
