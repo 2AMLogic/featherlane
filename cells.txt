@@ -53,7 +53,7 @@ fl_gf180mcu_as_sc_mcu7t3v3__buff_
 BUFF
 0
 9 18 25 30
-0;3 - 0;3 - 0;3 - 0;3
+1;3 - 0;3 - 0;3 - 1;3
 3;3 16;3 22;2 25;3
 f f f f
 fl_gf180mcu_as_sc_mcu7t3v3__clkbuff_
@@ -61,7 +61,7 @@ fl_gf180mcu_as_sc_mcu7t3v3__clkbuff_
 CLKBUFF
 0
 18 25
-0;3 - 0;3
+1;3 - 0;3
 16;3 22;3
 f f
 fl_gf180mcu_as_sc_mcu7t3v3__diode_
@@ -81,13 +81,13 @@ TAP
 0;0
 f
 fl_gf180mcu_as_sc_mcu7t3v3__inv_
-2 4 6
+2 4 6 8
 !A
 200259
-4 7 10
-0;3 - 0;3 - 0;3
-2;3 2;3 7;3
-f f f
+4 7 10 13
+0;3 - 0;3 - 0;3 - 0;3
+2;3 2;3 7;3 11;3
+f f f f
 fl_gf180mcu_as_sc_mcu7t3v3__nand2_
 2 4
 ~(AB)
@@ -112,6 +112,22 @@ fl_gf180mcu_as_sc_mcu7t3v3__nand3_
 1;3 4;3 7;3
 9;3
 f
+fl_gf180mcu_as_sc_mcu7t3v3__nand3b_
+2
+~(!ABC)
+620978
+14
+1;3 6;3 10;3
+12;3
+f
+fl_gf180mcu_as_sc_mcu7t3v3__nand3bb_
+2
+~(!AB!C)
+634128
+14
+1;3 6;3 10;3
+12;3
+f
 fl_gf180mcu_as_sc_mcu7t3v3__nand4_
 2
 ~(ABCD)
@@ -119,6 +135,22 @@ fl_gf180mcu_as_sc_mcu7t3v3__nand4_
 14
 1;3 4;3 7;3 10;3
 12;3
+f
+fl_gf180mcu_as_sc_mcu7t3v3__nand4b_
+2
+~(!ABCD)
+643730
+14
+1;3 8;3 11;3 13;3
+15;3
+f
+fl_gf180mcu_as_sc_mcu7t3v3__nand4bb_
+2
+~(!ABC!D)
+657085
+14
+1;3 8;3 11;3 18;3
+14;3
 f
 fl_gf180mcu_as_sc_mcu7t3v3__nor2_
 2 4
@@ -144,6 +176,22 @@ fl_gf180mcu_as_sc_mcu7t3v3__nor3_
 1;3 4;3 7;3
 9;3
 f
+fl_gf180mcu_as_sc_mcu7t3v3__nor3b_
+2
+!~(A!B!C)
+353745
+14
+1;3 6;3 10;3
+12;3
+f
+fl_gf180mcu_as_sc_mcu7t3v3__nor3bb_
+2
+!~(A!BC)
+357278
+17
+1;3 6;3 15;3
+11;3
+f
 fl_gf180mcu_as_sc_mcu7t3v3__and2_
 2 4
 !~(AB)
@@ -151,6 +199,14 @@ fl_gf180mcu_as_sc_mcu7t3v3__and2_
 7 10
 1;3 2;3 - 1;3 2;3
 5;3 8;2
+f f
+fl_gf180mcu_as_sc_mcu7t3v3__and3_
+2 4
+!~(ABC)
+584606
+9 12
+0;3 2;3 4;3 - 0;3 2;3 4;3
+6;3 6;3
 f f
 fl_gf180mcu_as_sc_mcu7t3v3__or2_
 2 4
@@ -160,12 +216,20 @@ fl_gf180mcu_as_sc_mcu7t3v3__or2_
 1;3 2;3 - 1;3 2;3
 5;3 8;2
 f f
+fl_gf180mcu_as_sc_mcu7t3v3__or3_
+2 4
+~(!A!B!C)
+581313
+9 12
+0;3 2;3 4;3 - 0;3 2;3 4;3
+6;3 6;3
+f f
 fl_gf180mcu_as_sc_mcu7t3v3__aoi21_
 2
 !~(~(AB)!C)
 279744
 10
-0;3 3;2 8;3
+1;3 3;2 8;3
 7;3
 f
 fl_gf180mcu_as_sc_mcu7t3v3__aoi21b_
