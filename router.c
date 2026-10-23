@@ -667,7 +667,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
     LOG_INFO("Allocated %lu KiB for routing of which %lu KiB is for the wavefront", total_alloc>>10, wavefront_bytes>>10);
     dynmem_stat();
     CellMapping* iter = placements;
-    uint32_t total_count = 0;
+    uint32_t total_count = 0; //Used later during sorting
     while(iter) {
         total_count++;
         //Adjust cell positions to routing grid coordinates

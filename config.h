@@ -4,8 +4,8 @@
 //Note: some configuration is in cells.txt
 
 //Core are size (in standard cells grid units)
-const Rect core_area = {.width = 2495, .height = 325, .x = 0, .y = 0}; //RV32I
-//const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
+//const Rect core_area = {.width = 2495, .height = 325, .x = 0, .y = 0}; //RV32I
+const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
 //const Rect core_area = {.width = 600, .height = 70, .x = 0, .y = 0}; //VGA3
 
 //PDN Options
@@ -23,7 +23,7 @@ const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
 	//MCPU and VGA3 seed: 0x69141FB62169694UL
 	//RV: 0x351F89C62169ABCDUL
-const uint64_t placer_seed = 0x351F89C62169ABCDUL; //Seed for initial random placement
+const uint64_t placer_seed = 0x69141FB62169694UL; //Seed for initial random placement
 
 //Router options
 const cost_t against_dir_penalty = 35; //Cost penalty when routing against preferred direction
