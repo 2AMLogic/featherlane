@@ -1,7 +1,7 @@
 CC = gcc
 LD = gcc
 
-CCFLAGS += -O3 -g -Wall -DVISUALIZE -DVERILOG_DUMPS -DSTD_MALLOC
+CCFLAGS += -O3 -g -Wall -DVISUALIZE -DVERILOG_DUMPS
 LDFLAGS += -lm -lpng
 
 all: fl

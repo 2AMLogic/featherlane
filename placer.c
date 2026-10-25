@@ -595,7 +595,13 @@ uint8_t p_insert_diode(uint32_t x_limit, CellMapping* mappings, RowBufferHead** 
     int32_t left_placement = target_cell->x - diode_cell->widths[0];
     uint8_t placed = 0;
     diode->cell_inputs[0] = pin_idx == CELL_MAX_INPUTS ? target_cell : target_cell->cell_inputs[pin_idx];
-    if(pin_idx == CELL_MAX_INPUTS && right_placement + diode_cell->widths[0] < x_limit) {
+    uint8_t prefer_right = pin_idx == CELL_MAX_INPUTS;
+    if(pin_idx < CELL_MAX_INPUTS) {
+        StandardCell* cell = target_cell->cell;
+        uint8_t cwidth = cell->widths[target_cell->size_idx];
+        if(cell->input_locs[target_cell->size_idx][pin_idx].x > cwidth / 2) prefer_right = 1;
+    }
+    if(prefer_right && right_placement + diode_cell->widths[0] < x_limit) {
         diode->x = right_placement;
         placed = 1;
     }
@@ -841,7 +847,7 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
     }
 }
 
-uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint32_t fanout_weight, uint32_t diode_cutoff, uint32_t tap_spacing, uint16_t effort, uint8_t inv_temp_decay_rate, NetlistEntry* circuit_inputs, NetlistEntry* circuit_outputs, CellMapping** clocks, uint8_t num_clocks, CellMapping** f_placements, uint64_t seed) {
+uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint32_t fanout_weight, uint32_t diode_cutoff, uint8_t aggressive_diode_insertion, uint32_t tap_spacing, uint16_t effort, uint8_t inv_temp_decay_rate, NetlistEntry* circuit_inputs, NetlistEntry* circuit_outputs, CellMapping** clocks, uint8_t num_clocks, CellMapping** f_placements, uint64_t seed) {
     if(core_area.width < 50 || core_area.height < 50) {
         LOG_ERROR("Core area is too small");
         return 1;
@@ -1172,26 +1178,35 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
 
         if(iter->cell != scl->diode_cell) {
             uint8_t has_output_diode = 0;
+            uint8_t do_all = 0;
+            int32_t signed_diff;
+            uint32_t l;
+            uint8_t ret,in_idx;
             const uint32_t placement_endx = iter->x + iter->cell->widths[iter->size_idx];
             for(uint16_t i = 0; i < iter->num_outputs; i++) {
+restart_diode_loop:
                 CellMapping* output = iter->cell_outputs[i];
                 if(output->cell == scl->diode_cell) continue;
-                int32_t signed_diff = (int32_t)output->x - (int32_t)placement_endx;
-                uint32_t l = signed_diff < 0 ? -signed_diff : signed_diff;
+                signed_diff = (int32_t)output->x - (int32_t)placement_endx;
+                l = signed_diff < 0 ? -signed_diff : signed_diff;
                 l *= scl->cell_width;
                 signed_diff = (int32_t)output->y - (int32_t)iter->x;
                 l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_height;
                 //Force diodes on IO ports for proper LibreLane top-level integration later
-                if(l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
+                if(do_all || l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
+                    if(aggressive_diode_insertion && !do_all) {
+                        do_all = 1;
+                        i = 0;
+                        goto restart_diode_loop;
+                    }
                     if(!has_output_diode) {
                         has_output_diode = 1;
-                        uint8_t ret = p_insert_diode(x_limit, placements, row_buffers, iter, CELL_MAX_INPUTS, scl->diode_cell);
+                        ret = p_insert_diode(x_limit, placements, row_buffers, iter, CELL_MAX_INPUTS, scl->diode_cell);
                         if(ret) goto place_free_ret;
                         diode_count++;
                     }
-                    uint8_t in_idx;
                     for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(output->cell_inputs[in_idx] == iter) break;
-                    uint8_t ret = p_insert_diode(x_limit, placements, row_buffers, output, in_idx, scl->diode_cell);
+                    ret = p_insert_diode(x_limit, placements, row_buffers, output, in_idx, scl->diode_cell);
                     if(ret) goto place_free_ret;
                     diode_count++;
                 }

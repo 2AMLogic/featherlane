@@ -646,7 +646,7 @@ void shdl_begin(char* infile, char* design_name) {
 	CellMapping* placements = NULL;
 
 	dynmem_stat();
-	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
+	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, aggressive_diode_insertion, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
 		t_free_scl(scl);
 		return;
@@ -670,7 +670,7 @@ void shdl_begin(char* infile, char* design_name) {
 	for(uint32_t i = 0; i < strl; i++) if(fn_buff[i] == '/') fn_buff[i] = '_';
 	{
 		char strbuff[512];
-		sprintf(strbuff, "string parameters width %u height %u pdn_margin %u pdn_spacing %u pdn_width %u resizer_threshold %u fanout_weight %u diode_threshold %u tap_spacing %u placer_effort_pct %u placer_inv_temp_decay_rate %u placer_seed %lu against_dir_penalty %u against_target_penalty %u via_penalty %u pin_penalty %u min_via_spacing %u ugly_routing %u\n", core_area.width, core_area.height, pdn_margin, pdn_spacing, pdn_width, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, placer_seed, against_dir_penalty, against_target_penalty, via_penalty, pin_penalty, min_via_spacing, !!ugly_routing);
+		sprintf(strbuff, "string parameters width %u height %u pdn_margin %u pdn_spacing %u pdn_width %u resizer_threshold %u fanout_weight %u diode_threshold %u tap_spacing %u placer_effort_pct %u placer_inv_temp_decay_rate %u placer_seed %lu against_dir_penalty %u against_target_penalty %u via_penalty %u pin_penalty %u min_via_spacing %u ugly_routing %u aggressive_diode_insertion %u\n", core_area.width, core_area.height, pdn_margin, pdn_spacing, pdn_width, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, placer_seed, against_dir_penalty, against_target_penalty, via_penalty, pin_penalty, min_via_spacing, !!ugly_routing, !!aggressive_diode_insertion);
 		res = streamout(placements, scl, core_area, &pdn, opts, fn_buff, strbuff);
 	}
 	if(res) {

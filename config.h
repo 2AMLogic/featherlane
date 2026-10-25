@@ -4,8 +4,8 @@
 //Note: some configuration is in cells.txt
 
 //Core are size (in standard cells grid units)
-//const Rect core_area = {.width = 2495, .height = 325, .x = 0, .y = 0}; //RV32I
-const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
+const Rect core_area = {.width = 2470, .height = 310, .x = 0, .y = 0}; //RV32I
+//const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
 //const Rect core_area = {.width = 600, .height = 70, .x = 0, .y = 0}; //VGA3
 
 //PDN Options
@@ -17,13 +17,14 @@ const uint8_t pdn_width = 3; //Width of each of the two vertical routes making u
 //Placer options
 const uint32_t resizer_threshold = 500; //Threshold value where cell is sized up or buffered
 const uint32_t fanout_weight = 80; //Weight of each fanout connection - this is summed up for every cell’s output and compared gainst the thresholds
-const uint32_t diode_threshold = 400; //Threshold value where a diode is inserted
+const uint32_t diode_threshold = 350; //Threshold value where a diode is inserted
+const uint8_t aggressive_diode_insertion = 0;
 const uint32_t tap_spacing = 49; //Horizontal spacing (in standard cell grid widths) between tap cells
 const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
 	//MCPU and VGA3 seed: 0x69141FB62169694UL
 	//RV: 0x351F89C62169ABCDUL
-const uint64_t placer_seed = 0x69141FB62169694UL; //Seed for initial random placement
+const uint64_t placer_seed = 3827929134583229389UL; //Seed for initial random placement
 
 //Router options
 const cost_t against_dir_penalty = 35; //Cost penalty when routing against preferred direction
