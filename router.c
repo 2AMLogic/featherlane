@@ -637,6 +637,27 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     return 0; //Expansion complete
 }
 
+//Count input pins whose driver lists this cell as a fanout target, yet which received no routing.
+//Every such pin should have been connected; a non-zero result means an open net in the output.
+uint32_t r_count_unrouted_inputs(CellMapping* placements) {
+    uint32_t unrouted = 0;
+    for(CellMapping* iter = placements; iter; iter = iter->next_node) {
+        for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+            CellMapping* driver = iter->cell_inputs[i];
+            if(driver == NULL || iter->routings[i] != NULL) continue;
+            uint8_t is_target = 0;
+            for(uint16_t j = 0; j < driver->num_outputs; j++) if(driver->cell_outputs[j] == iter) is_target = 1;
+            if(!is_target) continue;
+            //If the same driver feeds an earlier input of this cell, routing resolves both to that input (see the router review, finding 8)
+            uint8_t earlier = 0;
+            for(uint8_t k = 0; k < i; k++) if(iter->cell_inputs[k] == driver) earlier = 1;
+            if(earlier) continue;
+            unrouted++;
+        }
+    }
+    return unrouted;
+}
+
 uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, uint8_t fast_and_ugly, PDN* pdn) {
     Rect routing_area = {.x = 0, .y = 0, .width = core_area.width * scl->cell_width, .height = core_area.height * scl->cell_height};
     if(routing_area.width >= MAX_GRID_SIZE || routing_area.height >= MAX_GRID_SIZE) {
@@ -1134,6 +1155,12 @@ retry_route:
     }
     r_visualize_routing(routing_area, scl, placements, 1001 + total_mappings, num_layers, pdn);
     r_visualize_layers(layers, num_layers, wavefront, 0);
+    uint32_t unrouted = r_count_unrouted_inputs(placements);
+    if(unrouted) {
+        LOG_ERROR("%u input pins were left without a route", unrouted);
+    }else {
+        LOG_INFO("All input pins routed");
+    }
     for(uint8_t i = 0; i < num_layers; i++) free_c(layers[i].grid);
     free_c(layers);
     
