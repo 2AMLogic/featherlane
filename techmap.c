@@ -740,7 +740,11 @@ uint8_t t_connect_cell_mappings(SCL* scl, LogicNode* n) {
         LogicNode* n2 = n->mapping->input_mappings[i];
         if(n2) {
             n->mapping->cell_inputs[i] = n2->mapping;
-            if(n->mapping->tag != 0x80000000) n2->mapping->num_outputs++;
+            if(n->mapping->tag != 0x80000000) {
+                uint8_t dup = 0;
+                for(uint8_t j = 0; j < i; j++) if(n->mapping->cell_inputs[j] == n2->mapping) dup = 1;
+                if(!dup) n2->mapping->num_outputs++;
+            }
         }
     }
     n->mapping->tag = 0x80000000;
@@ -838,7 +842,6 @@ uint8_t t_fanout_buffers(SCL* scl, CellMapping* m, LogicNode** clock_nodes, uint
                 buff->cell_outputs[i] = output;
                 for(uint8_t j = 0; j < CELL_MAX_INPUTS; j++) if(output->cell_inputs[j] == m) {
                     output->cell_inputs[j] = buff;
-                    break;
                 }
                 m->cell_outputs[m->num_outputs - 1] = NULL;
                 m->num_outputs--;
