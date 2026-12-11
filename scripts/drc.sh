@@ -69,5 +69,27 @@ if [ "$FLOW_RC" -ne 0 ] || [ ! -f design_trtl.mag ]; then
     exit 1
 fi
 
+# Canary: a cell with deliberate metal2 width and spacing violations must
+# report errors, or the DRC run below is not checking anything.
+cat > drc/drc_canary.mag <<'MAG'
+magic
+tech gf180mcuD
+magscale 1 10
+timestamp 0
+<< metal2 >>
+rect 0 0 56 1000
+rect 66 0 122 1000
+rect 400 0 410 1000
+<< end >>
+MAG
+DRC_CELL=drc/drc_canary DRC_OUT=drc/canary.txt \
+    "$MAGIC" -dnull -noconsole -rcfile "$MAGICRC" scripts/drc.tcl > drc/canary.log 2>&1
+CANARY="$(awk '/^total /{print $2}' drc/canary.txt 2>/dev/null || true)"
+echo "canary ${CANARY:-none}"
+if [ -z "$CANARY" ] || [ "$CANARY" -eq 0 ]; then
+    echo "DRC is not checking: the canary with known violations reported ${CANARY:-nothing}" >&2
+    exit 3
+fi
+
 "$MAGIC" -dnull -noconsole -rcfile "$MAGICRC" scripts/drc.tcl > drc/magic.log 2>&1
 cat drc/summary.txt
