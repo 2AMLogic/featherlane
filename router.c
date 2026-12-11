@@ -357,7 +357,7 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             iter = iter->next_node;
             continue;
         }
-        if(p.x != 0 && p.y != 0) {
+        if(p.x != 0 || p.y != 0) {
             row_pointers[img_height - y - 1][x*3] = 255;
             row_pointers[img_height - y - 1][x*3+1] = 32;
             row_pointers[img_height - y - 1][x*3+2] = 255;
@@ -605,22 +605,21 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     }else {
         WavefrontCell cell2 = wavefront[wavefront_size - 1];
         cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-        if(cell.cost > cost) idx = wavefront_size;
+        if(cell.cost >= cost) idx = wavefront_size;
         else {
             uint32_t idx_l = 0;
             uint32_t idx_r = wavefront_size - 1;
-            while(1) {
-                idx = (idx_r - idx_l) / 2 + idx_l;
-                cell2 = wavefront[idx];
+            while(idx_l < idx_r) {
+                uint32_t mid = (idx_r - idx_l) / 2 + idx_l;
+                cell2 = wavefront[mid];
                 cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-                if(cell.cost == cost || idx == 0 || idx >= wavefront_size) break;
                 if(cell.cost < cost) {
-                    idx_r = idx - 1;
+                    idx_r = mid;
                 }else {
-                    idx_l = idx + 1;
+                    idx_l = mid + 1;
                 }
-                if(idx_r <= idx_l) break;
             }
+            idx = idx_l;
         }
     }
     
@@ -675,9 +674,9 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
         layers[i].total_cells = (uint32_t)layers[i].width * (uint32_t)layers[i].height;
         uint32_t s = sizeof(GridCell) * layers[i].total_cells;
         layers[i].grid = (GridCell*)malloc_c(s);
+        if(layers[i].grid == NULL) goto route_early_malloc_ret;
         memset_c((char*)layers[i].grid, 0, s);
         total_alloc += s;
-        if(layers[i].grid == NULL) goto route_early_malloc_ret;
     }
     uint32_t wavefont_elems = (routing_area.width * routing_area.height);
     uint64_t wavefront_bytes = (wavefont_elems + 16) * sizeof(WavefrontCell);
@@ -696,7 +695,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
         iter = iter->next_node;
     }
     LOG_INFO("Sorting by estimated wire length");
-    while(1) {
+    while(total_count > 2) {
         uint32_t swapped = 0;
         total_count--;
         iter = placements->next_node;
@@ -719,8 +718,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             }
             iter = iter->next_node;
         }
-        total_count--;
-        if(swapped == 0 || total_count == 1) break;
+        if(swapped == 0) break;
     }
     LOG_INFO("Obstruction placement");
     for(iter = placements; iter; iter = iter->next_node) {
@@ -824,7 +822,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     target_list[targ_i].mapping = target_mapping;
                     target_list[targ_i].in_idx = in_idx;
                     target_list[targ_i].reached = 0;
-                    if(target_list[targ_i].x < 0 || target_list[targ_i].y < 0 || target_list[targ_i].x >= MAX_GRID_SIZE || target_list[targ_i].y >= MAX_GRID_SIZE) {
+                    if(target_list[targ_i].x < 0 || target_list[targ_i].y < 0 || target_list[targ_i].x >= (int32_t)routing_area.width || target_list[targ_i].y >= (int32_t)routing_area.height) {
                         LOG_ERROR("Routing target is outside of layout area");
                         free_c(target_list);
                         goto route_dealloc_ret;
@@ -839,14 +837,14 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             source_location.x = iter->x + output_loc.x;
             source_location.y = iter->y + output_loc.y;
             //LOG_WARNING("(%ld %ld) ->", source_location.x, source_location.y);
-            uint32_t wavefront_size = 1;
-            wavefront[0].x = source_location.x;
-            wavefront[0].y = source_location.y;
-            if(source_location.x < 0 || source_location.y < 0 || source_location.x >= MAX_GRID_SIZE || source_location.y >= MAX_GRID_SIZE) {
+            if(source_location.x < 0 || source_location.y < 0 || source_location.x >= (int32_t)routing_area.width || source_location.y >= (int32_t)routing_area.height) {
                 LOG_ERROR("Routing source is outside of layout area");
                 free_c(target_list);
                 goto route_dealloc_ret;
             }
+            uint32_t wavefront_size = 1;
+            wavefront[0].x = source_location.x;
+            wavefront[0].y = source_location.y;
 
             for(uint8_t i = 0; i < num_layers; i++) r_reset_grid(layers + i, 0);
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
@@ -1021,6 +1019,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     GridCell cell = r_get_grid_cell(layers + run_layer, run_x, run_y);
                     if(cell.direction == 0) {
                         LOG_ERROR("Got stuck during backtrace");
+                        free_c(r);
                         free_c(target_list);
                         goto route_dealloc_ret;
                     }
@@ -1028,6 +1027,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     else if(cell.direction == DIR_SPCL) {
                         LOG_ERROR("Ran into obstruction during backtrace at %u(%d %d) %u", run_layer, run_x, run_y, cell.cost);
                         r_visualize_layers(layers, num_layers, wavefront, 0);
+                        free_c(r);
                         free_c(target_list);
                         goto route_dealloc_ret;
                     }
@@ -1064,8 +1064,6 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }else run_length++;
                 }
 
-                target_m.mapping->routings[target_m.in_idx] = r;
-
                 uint8_t all_done = 1;
                 for(uint16_t i = 0; i < num_targets; i++) if(target_list[i].reached == 0) {
                     all_done = 0;
@@ -1086,27 +1084,35 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         uint8_t is_updown = s.direction == DIR_UP || s.direction == DIR_DOWN;
                         if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
                             LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
+                            free_c(r->steps);
+                            free_c(r);
                             free_c(target_list);
-                            goto route_early_malloc_ret;
+                            goto route_dealloc_ret;
                         }
                         if(s.direction == DIR_UP) {
                             if(run_layer <= 0) {
                                 LOG_ERROR("Invalid Up-Via found during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(r->steps);
+                                free_c(r);
                                 free_c(target_list);
-                                goto route_early_malloc_ret;
+                                goto route_dealloc_ret;
                             }
                             r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
                         }
                         if(s.direction == DIR_DOWN) {
                             if(run_layer + 1 >= num_layers) {
                                 LOG_ERROR("Invalid Down-Via found during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(r->steps);
+                                free_c(r);
                                 free_c(target_list);
-                                goto route_early_malloc_ret;
+                                goto route_dealloc_ret;
                             }
                             r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
                         }
                     }
                 }
+
+                target_m.mapping->routings[target_m.in_idx] = r;
 
                 if(all_done) {
                     float new_percent = (float)routed / (float)total_mappings * 100.0f;
@@ -1141,7 +1147,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, num_targets, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty, NULL);
                 }
-retry_route:
+retry_route:;
                 uint32_t closest_dist = 0xFFFFFFFF;
                 WavefrontCell closest_pos;
                 for(uint8_t i = 0; i < num_layers; i++) {
@@ -1209,6 +1215,7 @@ retry_route:
     }
     for(uint8_t i = 0; i < num_layers; i++) free_c(layers[i].grid);
     free_c(layers);
+    free_c(wavefront);
     
     return 0;
 route_early_malloc_ret:
