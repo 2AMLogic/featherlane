@@ -111,3 +111,4 @@ Bench/MCPU32/TestHarness/Bench/obj_dir/
 .agents/skills/repo/.install-local.json
 drc/
 config.h.drc-orig
+config.h.tmp

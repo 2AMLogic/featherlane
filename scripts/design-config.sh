@@ -25,4 +25,5 @@ awk -v tag="//$TAG" -v seed="$SEED" '
 ' config.h > config.h.tmp && mv config.h.tmp config.h
 
 grep -q "^const Rect core_area.*//$TAG" config.h || { echo "config.h has no //$TAG core area" >&2; exit 2; }
+grep -q "^const uint64_t placer_seed = $SEED;" config.h || { echo "config.h placer_seed not set to $SEED" >&2; exit 2; }
 echo "$SAMPLE"

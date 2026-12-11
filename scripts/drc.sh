@@ -18,6 +18,7 @@
 set -euo pipefail
 
 ARG="${1:-mcpu32}"
+[ -f config.h ] && [ -d mag ] || { echo "run from the repository root" >&2; exit 2; }
 case "$ARG" in
     mcpu32|vga3|rv32i)
         cp config.h config.h.drc-orig
