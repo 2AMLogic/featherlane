@@ -469,6 +469,10 @@ inline void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
     }
 }
 
+static inline uint8_t r_is_committed_via(GridCell cell) {
+    return cell.direction == DIR_SPCL && (cell.cost == OBS_VIA || cell.cost == OBS_SOURCE_VIA);
+}
+
 uint8_t r_is_target_pin(RoutingTarget* target_list, uint16_t num_targets, int16_t x, int16_t y, uint8_t* reached) {
     for(uint16_t i = 0; i < num_targets; i++) {
         if(target_list[i].x == x && target_list[i].y == y) {
@@ -917,29 +921,40 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         can_via_here &= can_via_down || can_via_up;
 
                         if(can_via_here && min_via_spacing) {
-                            for(uint32_t i = top.x - min_via_spacing; i < top.x + min_via_spacing && can_via_here; i++) {
-                                for(uint32_t j = top.y - min_via_spacing; j < top.y + min_via_spacing; j++) {
-                                    GridCell cell = r_get_grid_cell(layers + top.layer, i, j);
-                                    if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                        can_via_here = 0;
+                            int32_t x_min = (int32_t)top.x - min_via_spacing;
+                            if(x_min < 0) x_min = 0;
+                            int32_t y_min = (int32_t)top.y - min_via_spacing;
+                            if(y_min < 0) y_min = 0;
+                            int32_t x_max = (int32_t)top.x + min_via_spacing;
+                            if(x_max >= (int32_t)routing_area.width) x_max = (int32_t)routing_area.width - 1;
+                            int32_t y_max = (int32_t)top.y + min_via_spacing;
+                            if(y_max >= (int32_t)routing_area.height) y_max = (int32_t)routing_area.height - 1;
+                            for(int32_t i = x_min; i <= x_max && (can_via_up || can_via_down); i++) {
+                                for(int32_t j = y_min; j <= y_max && (can_via_up || can_via_down); j++) {
+                                    GridCell cur = r_get_grid_cell(layers + top.layer, i, j);
+                                    if(cur.direction == DIR_UP || cur.direction == DIR_DOWN) {
+                                        can_via_up = 0;
+                                        can_via_down = 0;
                                         break;
                                     }
-                                    if(top.layer) {
-                                        cell = r_get_grid_cell(layers + top.layer - 1, i, j);
-                                        if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                            can_via_here = 0;
-                                            break;
+                                    uint8_t cur_via = r_is_committed_via(cur);
+                                    if(can_via_down) {
+                                        GridCell below = r_get_grid_cell(layers + top.layer - 1, i, j);
+                                        uint8_t below_via = r_is_committed_via(below) || (top.layer == 1 && below.direction == DIR_SPCL && below.cost == OBS_PIN);
+                                        if(below.direction == DIR_UP || below.direction == DIR_DOWN || (cur_via && below_via)) {
+                                            can_via_down = 0;
                                         }
                                     }
-                                    if(top.layer < num_layers - 1) {
-                                        cell = r_get_grid_cell(layers + top.layer + 1, i, j);
-                                        if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                            can_via_here = 0;
-                                            break;
+                                    if(can_via_up) {
+                                        GridCell above = r_get_grid_cell(layers + top.layer + 1, i, j);
+                                        uint8_t cur_or_pin = cur_via || (top.layer == 0 && cur.direction == DIR_SPCL && cur.cost == OBS_PIN);
+                                        if(above.direction == DIR_UP || above.direction == DIR_DOWN || (cur_or_pin && r_is_committed_via(above))) {
+                                            can_via_up = 0;
                                         }
                                     }
                                 }
                             }
+                            can_via_here &= can_via_down || can_via_up;
                         }
                     }
                     can_via_up &= can_via_here;
