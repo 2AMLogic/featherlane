@@ -118,7 +118,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     const uint32_t margin_y = (opts.routing_height - opts.track_height) / 2;
     while(iter) {
         Point p = r_effective_output_loc(iter, scl);
-        if(p.x != 0 && p.y != 0) {
+        if(p.x != 0 || p.y != 0) {
             p.x += iter->x;
             p.y += iter->y;
             p.x *= opts.routing_width;
