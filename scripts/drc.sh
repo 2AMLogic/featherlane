@@ -16,25 +16,31 @@ set -euo pipefail
 
 SAMPLE="${1:-samples/mcpu32.txt}"
 PDK_ROOT="${PDK_ROOT:-/opt/pdk}"
-MAGICRC="$PDK_ROOT/gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
-if [ ! -f "$MAGICRC" ]; then
-    # Images lay the PDK out differently (versioned store directories); look for it.
-    FOUND="$(find "$PDK_ROOT" /opt -name gf180mcuD.magicrc -path '*libs.tech/magic*' 2>/dev/null | head -1 || true)"
-    if [ -n "$FOUND" ]; then
-        MAGICRC="$FOUND"
-    else
-        echo "PDK_ROOT=$PDK_ROOT holds:" >&2
-        ls -la "$PDK_ROOT" >&2 2>/dev/null || true
-        find /opt -maxdepth 3 -iname '*gf180*' >&2 2>/dev/null || true
-    fi
+# The fleet's open_pdks pin (2AMLogic/2am infra/aws/pdk-store.md), fetched with
+# ciel when no gf180mcuD is installed.
+OPEN_PDKS_COMMIT="${OPEN_PDKS_COMMIT:-f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7}"
+find_magicrc() {
+    find "$@" -name gf180mcuD.magicrc -path '*libs.tech/magic*' 2>/dev/null | head -1 || true
+}
+MAGICRC="$(find_magicrc "$PDK_ROOT" /opt "$HOME/.ciel")"
+if [ -z "$MAGICRC" ] && command -v ciel >/dev/null 2>&1; then
+    echo "no gf180mcuD found; fetching open_pdks $OPEN_PDKS_COMMIT with ciel"
+    ciel enable --pdk-family gf180mcu --pdk-root "$HOME/.ciel" "$OPEN_PDKS_COMMIT" > /dev/null
+    MAGICRC="$(find_magicrc "$HOME/.ciel")"
+fi
+if [ -z "$MAGICRC" ]; then
+    echo "no gf180mcuD magicrc found; PDK_ROOT=$PDK_ROOT holds:" >&2
+    ls -la "$PDK_ROOT" >&2 2>/dev/null || true
+    MAGICRC=/nonexistent
 fi
 echo "magicrc $MAGICRC"
 MAGIC="${MAGIC:-$(command -v magic || echo /opt/eda/magic/bin/magic)}"
+echo "magic $MAGIC $("$MAGIC" --version 2>/dev/null | head -1 || true)"
 
 [ -f config.h ] && [ -d mag ] || { echo "run from the repository root" >&2; exit 2; }
 [ -f "$SAMPLE" ] || { echo "no sample $SAMPLE" >&2; exit 2; }
 [ -f "$MAGICRC" ] || { echo "no gf180mcuD magicrc at $MAGICRC" >&2; exit 2; }
-[ -x "$MAGIC" ] || { echo "no magic at $MAGIC" >&2; exit 2; }
+[ -x "$MAGIC" ] || { echo "no magic at $MAGIC; /opt holds:" >&2; ls /opt /opt/eda >&2 2>/dev/null || true; exit 2; }
 
 mkdir -p drc
 rm -f drc/summary.txt drc/flow-status.txt
