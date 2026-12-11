@@ -246,10 +246,15 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             if(strcmp_c(iter->printable_name, "clk") == 0) is_clock = 1;
             else if(strcmp_c(iter->printable_name, "clk_n") == 0) is_clock = 1;
         }
+        uint8_t oob = 0;
         for(uint32_t i = 0; i < ref.height; i++) {
             uint32_t y = i + ref.y;
             for(uint32_t j = 0; j < ref.width; j++) {
                 uint32_t x = j + ref.x;
+                if(y >= img_height || x >= img_width) {
+                    oob = 1;
+                    continue;
+                }
                 if(i == 0 || j == 0 || i == ref.height - 1 || j == ref.width - 1) {
                     row_pointers[img_height - y - 1][x*3] = faded ? 96 : 255;
                     row_pointers[img_height - y - 1][x*3+1] = faded ? 96 : 255;
@@ -261,6 +266,7 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
                 }
             }
         }
+        if(oob) LOG_WARNING("OUT OF BOUNDS!");
         iter = iter->next_node;
     }
 
@@ -367,6 +373,10 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             if(p.x == 0 && p.y == 0) continue;
             x = (p.x + iter->x) * 3 + 1;
             y = (p.y + iter->y) * 3 + 1;
+            if(y >= img_height || x >= img_width) {
+                LOG_WARNING("OUT OF BOUNDS!");
+                continue;
+            }
             row_pointers[img_height - y - 1][x*3] = 32;
             row_pointers[img_height - y - 1][x*3+1] = 255;
             row_pointers[img_height - y - 1][x*3+2] = 32;
