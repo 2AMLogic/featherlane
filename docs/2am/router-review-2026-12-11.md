@@ -4,8 +4,10 @@
 [`20f5be7`](https://codeberg.org/TholinVali/FeatherLane/commit/20f5be7ade3412019d896b090b2ddfb25778c324)
 ("Fix more DRC errors"), 2026-12-11.
 **Scope:** `router.c`, plus one line in `streamout.c` that the router feeds.
-**Method:** a static read of the code. Nothing here has been built, run, or
-reproduced yet, so each finding is a lead to confirm. The fixes will come as
+**Method:** a static read of the code, followed by test runs of
+`samples/mcpu32.txt` with the stock `config.h` (built without
+`-DVISUALIZE`). Findings 1 and 2 are confirmed by those runs, and finding 13
+was found during them. The rest are still leads to confirm. Fixes come as
 separate, small patches, each with a reproduction where one is possible.
 
 The findings are ordered by how likely each one is to cause the intermittent
@@ -15,8 +17,8 @@ commit, and each heading links to the lines on Codeberg.
 
 | # | Finding | Effect | Confidence |
 |---|---|---|---|
-| 1 | Targets are marked reached with no wire | Open net, silently | High |
-| 2 | Via penalty skipped on bottom and top layers | Too many M1↔M2 vias | High |
+| 1 | Targets are marked reached with no wire | Open net, silently | **Confirmed:** 26 open pins on MCPU32 |
+| 2 | Via penalty skipped on bottom and top layers | Too many M1↔M2 vias | **Confirmed:** via3 −23% once fixed |
 | 3 | `uint8_t` counters on fanout ≥ 254 | Hang or wrong target | High (if such nets reach the router) |
 | 4 | `uint8_t` step index on routes > 255 segments | Corrupt route or hang | High (rare trigger) |
 | 5 | Wavefront binary search returns the wrong slot | Suboptimal and odd routes | High |
@@ -27,6 +29,7 @@ commit, and each heading links to the lines on Codeberg.
 | 10 | Retry never reseeds the source pin | Retry cannot help a first connection | High |
 | 11 | PDN via row test relies on an odd `cell_height` | Latent | High (latent) |
 | 12 | Minor: leaks, misleading errors, edge cases | Mostly cosmetic | — |
+| 13 | Any routing failure crashes with a double free (`main.c`) | Crash hides the real error | **Confirmed** (ASan) |
 
 ---
 
@@ -64,8 +67,18 @@ that input pin has no `Routing`, so streamout emits no wire to it. This
 depends on placement geometry (two sink pins one step from the same cell), so
 it would come and go between designs and runs.
 
-**Suggested fix:** make `r_try_expand` report a target hit without setting
-`reached`, and set it only where the backtrace for that target is built.
+**Confirmed.** On `samples/mcpu32.txt`, 26 input pins have a driver that
+lists them as a fanout target but get no `Routing`, and the flow still says
+"Flow complete".
+
+**Fix:** make `r_try_expand` report a target hit without setting `reached`,
+and set it only where the backtrace for that target is built. Ignoring
+seeding hits is not enough on its own: a target can sit right next to the
+net's existing wire with no other free neighbour, and on MCPU32 that turns
+the silent open into "Unable to find connection". Routing a seeding hit as
+a one-step connection fixes both cases. With that change, all MCPU32 input
+pins are routed: 26 more via1 contacts and 26 more units of wire. See
+2AMLogic/featherlane#15.
 
 ## 2. Via penalty skipped on the bottom and top layers
 
@@ -87,6 +100,10 @@ problems in 6 and 7.
 
 **Suggested fix:** set each cost on its own condition (`if(can_via_up)
 via_cost_up = ...; if(can_via_down) via_cost_down = ...;`).
+
+**Confirmed.** With `||` instead of `&&`, MCPU32 goes from 18,485 to 16,945
+via2 and from 8,254 to 6,334 via3, and its wire length drops by 1.7%. See
+2AMLogic/featherlane#16.
 
 ## 3. `uint8_t` counters on nets with fanout ≥ 254
 
@@ -260,3 +277,22 @@ reserving space under power-stripe vias. The intended test is
   the wire-length sort shrinks its bound by two per pass (`total_count--`
   twice), so the net ordering is only partly sorted. This affects quality
   only.
+
+## 13. Any routing failure crashes with a double free
+
+Found during testing.
+[main.c:659-663](https://codeberg.org/TholinVali/FeatherLane/src/commit/20f5be7ade3412019d896b090b2ddfb25778c324/main.c#L659-L663),
+[676-680](https://codeberg.org/TholinVali/FeatherLane/src/commit/20f5be7ade3412019d896b090b2ddfb25778c324/main.c#L676-L680),
+[701-702](https://codeberg.org/TholinVali/FeatherLane/src/commit/20f5be7ade3412019d896b090b2ddfb25778c324/main.c#L701-L702)
+
+When `route()` or `streamout()` fails, `main.c` frees `pdn.stripes` and the
+SCL, then jumps to `flow_err_ret`, which frees both again. On macOS this
+ends the run with SIGTRAP (exit 133), and ASan reports a double free of the
+`pdn_gen` allocation. Because stdout is buffered when redirected to a file,
+the router's own error message never reaches the log, so a routing failure
+looks like a bare crash partway through routing. Any "it just crashed"
+report is worth rechecking with this in mind.
+
+**Suggested fix:** drop the early frees and let `flow_err_ret` clean up.
+Flushing stdout before exit, or logging unbuffered, would also keep the
+error visible.
