@@ -761,7 +761,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             for(uint8_t k = 0; k < stripe.width; k++) r_set_grid_cell(layers + num_layers - 1, stripe.x + k, j, DIR_SPCL, OBS_NORMAL);
         }
         for(uint32_t j = 0; j < routing_area.height; j += scl->cell_height) {
-            if((j & 1) == stripe.type) {
+            if(((j / scl->cell_height) & 1) == stripe.type) {
                 for(uint8_t k = 0; k < stripe.width; k++) for(uint8_t l = 0; l < num_layers - 1; l++) r_set_grid_cell(layers + l, stripe.x + k, j, DIR_SPCL, OBS_VIA);
             }
         }
