@@ -2,6 +2,10 @@ fl
 *.o
 *.elf
 *.bin
+libfl.a
+tests/test_*
+!tests/test_*.c
+!tests/test_*.sh
 *.temp.txt
 design_trtl.mag
 header.gl.v
