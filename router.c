@@ -948,7 +948,9 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     can_via_down &= can_via_here;
                     cost_t via_cost_up = 0;
                     cost_t via_cost_down = 0;
-                    if(can_via_up && can_via_down) {
+                    //Each direction is priced on its own: on the bottom layer can_via_down is always 0 and on the top layer
+                    //can_via_up is, so requiring both left those vias without via_penalty.
+                    if(can_via_up || can_via_down) {
                         if(on_source_pin || above_pin) via_cost_up = via_cost_down = 1;
                         else {
                             via_cost_up = via_penalty;
