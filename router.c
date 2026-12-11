@@ -246,10 +246,15 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             if(strcmp_c(iter->printable_name, "clk") == 0) is_clock = 1;
             else if(strcmp_c(iter->printable_name, "clk_n") == 0) is_clock = 1;
         }
+        uint8_t oob = 0;
         for(uint32_t i = 0; i < ref.height; i++) {
             uint32_t y = i + ref.y;
             for(uint32_t j = 0; j < ref.width; j++) {
                 uint32_t x = j + ref.x;
+                if(y >= img_height || x >= img_width) {
+                    oob = 1;
+                    continue;
+                }
                 if(i == 0 || j == 0 || i == ref.height - 1 || j == ref.width - 1) {
                     row_pointers[img_height - y - 1][x*3] = faded ? 96 : 255;
                     row_pointers[img_height - y - 1][x*3+1] = faded ? 96 : 255;
@@ -261,6 +266,7 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
                 }
             }
         }
+        if(oob) LOG_WARNING("OUT OF BOUNDS!");
         iter = iter->next_node;
     }
 
@@ -367,6 +373,10 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             if(p.x == 0 && p.y == 0) continue;
             x = (p.x + iter->x) * 3 + 1;
             y = (p.y + iter->y) * 3 + 1;
+            if(y >= img_height || x >= img_width) {
+                LOG_WARNING("OUT OF BOUNDS!");
+                continue;
+            }
             row_pointers[img_height - y - 1][x*3] = 32;
             row_pointers[img_height - y - 1][x*3+1] = 255;
             row_pointers[img_height - y - 1][x*3+2] = 32;
@@ -467,6 +477,10 @@ inline void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
             *layer = *layer - 1;
             break;
     }
+}
+
+static inline uint8_t r_is_committed_via(GridCell cell) {
+    return cell.direction == DIR_SPCL && (cell.cost == OBS_VIA || cell.cost == OBS_SOURCE_VIA);
 }
 
 uint8_t r_is_target_pin(RoutingTarget* target_list, uint16_t num_targets, int16_t x, int16_t y, uint8_t* reached) {
@@ -605,22 +619,21 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     }else {
         WavefrontCell cell2 = wavefront[wavefront_size - 1];
         cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-        if(cell.cost > cost) idx = wavefront_size;
+        if(cell.cost >= cost) idx = wavefront_size;
         else {
             uint32_t idx_l = 0;
             uint32_t idx_r = wavefront_size - 1;
-            while(1) {
-                idx = (idx_r - idx_l) / 2 + idx_l;
-                cell2 = wavefront[idx];
+            while(idx_l < idx_r) {
+                uint32_t mid = (idx_r - idx_l) / 2 + idx_l;
+                cell2 = wavefront[mid];
                 cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-                if(cell.cost == cost || idx == 0 || idx >= wavefront_size) break;
                 if(cell.cost < cost) {
-                    idx_r = idx - 1;
+                    idx_r = mid;
                 }else {
-                    idx_l = idx + 1;
+                    idx_l = mid + 1;
                 }
-                if(idx_r <= idx_l) break;
             }
+            idx = idx_l;
         }
     }
     
@@ -794,7 +807,8 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 uint8_t in_idx;
                 for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(target_mapping->cell_inputs[in_idx] == iter) break;
                 if(in_idx == CELL_MAX_INPUTS) {
-                    LOG_ERROR("%s", cell->name);
+                    LOG_ERROR("Driving cell %s is not listed in cell_inputs[] of target cell %s", cell->name, target_mapping->cell->name);
+                    free_c(target_list);
                     goto route_dealloc_ret;
                 }
                 Point input_loc = r_effective_input_loc(target_mapping, scl, in_idx);
@@ -917,29 +931,40 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         can_via_here &= can_via_down || can_via_up;
 
                         if(can_via_here && min_via_spacing) {
-                            for(uint32_t i = top.x - min_via_spacing; i < top.x + min_via_spacing && can_via_here; i++) {
-                                for(uint32_t j = top.y - min_via_spacing; j < top.y + min_via_spacing; j++) {
-                                    GridCell cell = r_get_grid_cell(layers + top.layer, i, j);
-                                    if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                        can_via_here = 0;
+                            int32_t x_min = (int32_t)top.x - min_via_spacing;
+                            if(x_min < 0) x_min = 0;
+                            int32_t y_min = (int32_t)top.y - min_via_spacing;
+                            if(y_min < 0) y_min = 0;
+                            int32_t x_max = (int32_t)top.x + min_via_spacing;
+                            if(x_max >= (int32_t)routing_area.width) x_max = (int32_t)routing_area.width - 1;
+                            int32_t y_max = (int32_t)top.y + min_via_spacing;
+                            if(y_max >= (int32_t)routing_area.height) y_max = (int32_t)routing_area.height - 1;
+                            for(int32_t i = x_min; i <= x_max && (can_via_up || can_via_down); i++) {
+                                for(int32_t j = y_min; j <= y_max && (can_via_up || can_via_down); j++) {
+                                    GridCell cur = r_get_grid_cell(layers + top.layer, i, j);
+                                    if(cur.direction == DIR_UP || cur.direction == DIR_DOWN) {
+                                        can_via_up = 0;
+                                        can_via_down = 0;
                                         break;
                                     }
-                                    if(top.layer) {
-                                        cell = r_get_grid_cell(layers + top.layer - 1, i, j);
-                                        if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                            can_via_here = 0;
-                                            break;
+                                    uint8_t cur_via = r_is_committed_via(cur);
+                                    if(can_via_down) {
+                                        GridCell below = r_get_grid_cell(layers + top.layer - 1, i, j);
+                                        uint8_t below_via = r_is_committed_via(below) || (top.layer == 1 && below.direction == DIR_SPCL && below.cost == OBS_PIN);
+                                        if(below.direction == DIR_UP || below.direction == DIR_DOWN || (cur_via && below_via)) {
+                                            can_via_down = 0;
                                         }
                                     }
-                                    if(top.layer < num_layers - 1) {
-                                        cell = r_get_grid_cell(layers + top.layer + 1, i, j);
-                                        if(cell.direction == DIR_UP || cell.direction == DIR_DOWN) {
-                                            can_via_here = 0;
-                                            break;
+                                    if(can_via_up) {
+                                        GridCell above = r_get_grid_cell(layers + top.layer + 1, i, j);
+                                        uint8_t cur_or_pin = cur_via || (top.layer == 0 && cur.direction == DIR_SPCL && cur.cost == OBS_PIN);
+                                        if(above.direction == DIR_UP || above.direction == DIR_DOWN || (cur_or_pin && r_is_committed_via(above))) {
+                                            can_via_up = 0;
                                         }
                                     }
                                 }
                             }
+                            can_via_here &= can_via_down || can_via_up;
                         }
                     }
                     can_via_up &= can_via_here;
@@ -1058,14 +1083,16 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     for(uint16_t j = 0; j < s.len; j++) {
                         r_apply_dir(s.direction, &run_x, &run_y, &run_layer);
                         GridCell cell = r_get_grid_cell(layers + run_layer, run_x, run_y);
-                        if(cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) continue;
                         uint8_t is_updown = s.direction == DIR_UP || s.direction == DIR_DOWN;
-                        if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
-                            LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
-                            free_c(r->steps);
-                            free_c(r);
-                            free_c(target_list);
-                            goto route_dealloc_ret;
+                        if(!is_updown && cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) continue;
+                        if(cell.direction != DIR_SPCL || cell.cost != OBS_PIN) {
+                            if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
+                                LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(r->steps);
+                                free_c(r);
+                                free_c(target_list);
+                                goto route_dealloc_ret;
+                            }
                         }
                         if(s.direction == DIR_UP) {
                             if(run_layer <= 0) {
@@ -1075,7 +1102,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 free_c(target_list);
                                 goto route_dealloc_ret;
                             }
-                            r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            GridCell prev = r_get_grid_cell(layers + run_layer - 1, run_x, run_y);
+                            if(prev.direction != DIR_SPCL || prev.cost != OBS_PIN) {
+                                r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            }
                         }
                         if(s.direction == DIR_DOWN) {
                             if(run_layer + 1 >= num_layers) {
@@ -1085,7 +1115,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 free_c(target_list);
                                 goto route_dealloc_ret;
                             }
-                            r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            GridCell prev = r_get_grid_cell(layers + run_layer + 1, run_x, run_y);
+                            if(prev.direction != DIR_SPCL || prev.cost != OBS_PIN) {
+                                r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            }
                         }
                     }
                 }
