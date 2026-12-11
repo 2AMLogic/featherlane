@@ -525,7 +525,9 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     if(cell.direction == DIR_SPCL) {
         for(uint8_t i = 0; i < num_targets; i++) {
             if(target_list[i].x == x && target_list[i].y == y && !target_list[i].reached && layer == 0) {
-                target_list[i].reached = 1;
+                //Only report the hit: the caller marks the target reached once it builds the route to it,
+                //otherwise a hit that is not routed (a second hit from the same cell, or a hit while seeding)
+                //leaves the target marked reached with no wire to it.
                 return 2 + i; //Reached a target
             }
         }
@@ -635,6 +637,27 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
         wavefront[idx].layer = layer;
     }
     return 0; //Expansion complete
+}
+
+//Count input pins whose driver lists this cell as a fanout target, yet which received no routing.
+//Every such pin should have been connected; a non-zero result means an open net in the output.
+uint32_t r_count_unrouted_inputs(CellMapping* placements) {
+    uint32_t unrouted = 0;
+    for(CellMapping* iter = placements; iter; iter = iter->next_node) {
+        for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+            CellMapping* driver = iter->cell_inputs[i];
+            if(driver == NULL || iter->routings[i] != NULL) continue;
+            uint8_t is_target = 0;
+            for(uint16_t j = 0; j < driver->num_outputs; j++) if(driver->cell_outputs[j] == iter) is_target = 1;
+            if(!is_target) continue;
+            //If the same driver feeds an earlier input of this cell, routing resolves both to that input (see the router review, finding 8)
+            uint8_t earlier = 0;
+            for(uint8_t k = 0; k < i; k++) if(iter->cell_inputs[k] == driver) earlier = 1;
+            if(earlier) continue;
+            unrouted++;
+        }
+    }
+    return unrouted;
 }
 
 uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, uint8_t fast_and_ugly, PDN* pdn) {
@@ -807,6 +830,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
             //uint8_t route_counter = 0;
             uint8_t trying_harder = !fast_and_ugly;
+            //A seeding expansion below can land directly on an unreached target. That target may have no other free
+            //neighbour, so the hit is kept and routed as a one-step connection instead of being searched for again.
+            uint8_t seed_hit_idx = 0xFF;
+            uint8_t seed_hit_dir = 0;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
@@ -815,7 +842,11 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 //Expand
                 uint8_t target_idx = 0xFF;
                 uint8_t run_dir = 0;
-                while(1) {
+                if(seed_hit_idx != 0xFF) {
+                    target_idx = seed_hit_idx;
+                    run_dir = seed_hit_dir;
+                    seed_hit_idx = 0xFF;
+                }else while(1) {
                     if(wavefront_size == 0/* || b_time() - start_time > 60*/) {
                         if(trying_harder) {
                             LOG_ERROR("Unable to find connection");
@@ -948,6 +979,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                 }
 
+                target_list[target_idx].reached = 1;
                 RoutingTarget target_m = target_list[target_idx];
                 Routing* r = (Routing*)malloc_c(sizeof(Routing));
                 if(r == NULL) {
@@ -1080,7 +1112,11 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     cost_t cost = r_closest_targ_distance(target_list, iter->num_outputs, fake_source.x, fake_source.y, NULL);
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
+                            seed_hit_idx = seed_ret - 2;
+                            seed_hit_dir = r_inv_direction(i2);
+                        }
                     }
                     r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
                 }
@@ -1104,7 +1140,11 @@ retry_route:
                                 fake_source.x = k;
                                 fake_source.y = j;
                                 for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                                    r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                                    uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                                    if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
+                                        seed_hit_idx = seed_ret - 2;
+                                        seed_hit_dir = r_inv_direction(i2);
+                                    }
                                 }
                             }
                             if(cost < closest_dist) {
@@ -1118,7 +1158,11 @@ retry_route:
                 }
                 if(!trying_harder && closest_dist != 0xFFFFFFFF) {
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
+                            seed_hit_idx = seed_ret - 2;
+                            seed_hit_dir = r_inv_direction(i2);
+                        }
                     }
                 }
             }
@@ -1134,6 +1178,12 @@ retry_route:
     }
     r_visualize_routing(routing_area, scl, placements, 1001 + total_mappings, num_layers, pdn);
     r_visualize_layers(layers, num_layers, wavefront, 0);
+    uint32_t unrouted = r_count_unrouted_inputs(placements);
+    if(unrouted) {
+        LOG_ERROR("%u input pins were left without a route", unrouted);
+    }else {
+        LOG_INFO("All input pins routed");
+    }
     for(uint8_t i = 0; i < num_layers; i++) free_c(layers[i].grid);
     free_c(layers);
     
