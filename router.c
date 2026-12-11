@@ -1099,6 +1099,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     break;
                 }
 
+retry_route:
                 for(uint16_t i = 0; i < iter->num_outputs + 1; i++) {
                     WavefrontCell fake_source;
                     fake_source.layer = 0;
@@ -1120,7 +1121,6 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
                 }
-retry_route:
                 uint32_t closest_dist = 0xFFFFFFFF;
                 WavefrontCell closest_pos;
                 for(uint8_t i = 0; i < num_layers; i++) {
