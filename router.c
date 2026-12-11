@@ -605,22 +605,21 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
     }else {
         WavefrontCell cell2 = wavefront[wavefront_size - 1];
         cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-        if(cell.cost > cost) idx = wavefront_size;
+        if(cell.cost >= cost) idx = wavefront_size;
         else {
             uint32_t idx_l = 0;
             uint32_t idx_r = wavefront_size - 1;
-            while(1) {
-                idx = (idx_r - idx_l) / 2 + idx_l;
-                cell2 = wavefront[idx];
+            while(idx_l < idx_r) {
+                uint32_t mid = (idx_r - idx_l) / 2 + idx_l;
+                cell2 = wavefront[mid];
                 cell = r_get_grid_cell(layers + cell2.layer, cell2.x, cell2.y);
-                if(cell.cost == cost || idx == 0 || idx >= wavefront_size) break;
                 if(cell.cost < cost) {
-                    idx_r = idx - 1;
+                    idx_r = mid;
                 }else {
-                    idx_l = idx + 1;
+                    idx_l = mid + 1;
                 }
-                if(idx_r <= idx_l) break;
             }
+            idx = idx_l;
         }
     }
     
