@@ -218,6 +218,10 @@ t_parse_point_array_bad_ret:
 
 uint8_t t_load_cell_def(const char* filename, SCL** scl_out) {
     ftype infile = b_fopen(filename, FILE_DIR_READ);
+    if(infile == NULL) {
+        LOG_ERROR("Could not open cell definition file %s", filename);
+        return 1;
+    }
     uint8_t flag = 1;
     StandardCell* curr_cell = NULL;
     SCL* scl = (SCL*)malloc_c(sizeof(SCL));
