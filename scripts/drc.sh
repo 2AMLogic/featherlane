@@ -16,18 +16,10 @@ set -euo pipefail
 
 SAMPLE="${1:-samples/mcpu32.txt}"
 PDK_ROOT="${PDK_ROOT:-/opt/pdk}"
-# The fleet's open_pdks pin (2AMLogic/2am infra/aws/pdk-store.md), fetched with
-# ciel when no gf180mcuD is installed.
-OPEN_PDKS_COMMIT="${OPEN_PDKS_COMMIT:-f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7}"
 find_magicrc() {
     find "$@" -name gf180mcuD.magicrc -path '*libs.tech/magic*' 2>/dev/null | head -1 || true
 }
-MAGICRC="$(find_magicrc "$PDK_ROOT" /opt "$HOME/.ciel")"
-if [ -z "$MAGICRC" ] && command -v ciel >/dev/null 2>&1; then
-    echo "no gf180mcuD found; fetching open_pdks $OPEN_PDKS_COMMIT with ciel"
-    ciel enable --pdk-family gf180mcu --pdk-root "$HOME/.ciel" "$OPEN_PDKS_COMMIT" > /dev/null
-    MAGICRC="$(find_magicrc "$HOME/.ciel")"
-fi
+MAGICRC="$(find_magicrc "$PDK_ROOT" /opt)"
 if [ -z "$MAGICRC" ]; then
     echo "no gf180mcuD magicrc found; PDK_ROOT=$PDK_ROOT holds:" >&2
     ls -la "$PDK_ROOT" >&2 2>/dev/null || true
