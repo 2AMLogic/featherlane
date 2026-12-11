@@ -297,7 +297,7 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             p.x += 1;
             p.y += 1;
             uint8_t layer = 0;
-            for(uint8_t j = 0; j < r->num_steps; j++) {
+            for(uint16_t j = 0; j < r->num_steps; j++) {
                 RoutingStep step = r->steps[j];
                 for(uint16_t k = 0; k < step.len * 3; k++) {
                     if(p.y < 0 || p.x < 0 || p.y >= img_height || p.x >= img_width) {
@@ -1025,7 +1025,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 run_layer = 0;
                 run_dir = run_dir_initial;
                 run_length = 1;
-                uint8_t run_idx = 0;
+                uint16_t run_idx = 0;
                 while(1) {
                     r_apply_dir(run_dir, &run_x, &run_y, &run_layer);
                     GridCell cell = r_get_grid_cell(layers + run_layer, run_x, run_y);
@@ -1059,7 +1059,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 run_y = target_m.y;
                 run_layer = 0;
                 wavefront_size = 0;
-                for(uint8_t i = 0; i < r->num_steps; i++) {
+                for(uint16_t i = 0; i < r->num_steps; i++) {
                     RoutingStep s = r->steps[i];
                     for(uint16_t j = 0; j < s.len; j++) {
                         r_apply_dir(s.direction, &run_x, &run_y, &run_layer);
