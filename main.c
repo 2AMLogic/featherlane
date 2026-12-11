@@ -657,8 +657,6 @@ void shdl_begin(char* infile, char* design_name) {
 	dynmem_stat();
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, ugly_routing, &pdn);
 	if(res) {
-		free_c(pdn.stripes);
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	memset_c(fn_buff, 0, 64);
@@ -674,8 +672,6 @@ void shdl_begin(char* infile, char* design_name) {
 		res = streamout(placements, scl, core_area, &pdn, opts, fn_buff, strbuff);
 	}
 	if(res) {
-		free_c(pdn.stripes);
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	dynmem_stat();
@@ -687,6 +683,7 @@ late_err_ret:
 	t_free_scl(scl);
 	return;
 flow_err_ret:
+	b_flush();
 	CellMapping* iter_m = placements;
 	while(iter_m) {
 		CellMapping* temp = iter_m->next_node;
