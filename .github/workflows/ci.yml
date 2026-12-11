@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libpng headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpng-dev
+
+      - name: Build
+        run: make clean && make
+
+      - name: Run tests
+        run: make test
+
+      - name: Build and test without VISUALIZE
+        run: |
+          make clean
+          make CCFLAGS="-O3 -g -Wall -DVERILOG_DUMPS -DSTD_MALLOC" LDFLAGS="-lm"
+          make CCFLAGS="-O3 -g -Wall -DVERILOG_DUMPS -DSTD_MALLOC" LDFLAGS="-lm" test
