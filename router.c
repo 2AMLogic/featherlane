@@ -469,8 +469,8 @@ inline void r_apply_dir(uint8_t dir, int16_t* x, int16_t* y, uint8_t* layer) {
     }
 }
 
-uint8_t r_is_target_pin(RoutingTarget* target_list, uint8_t num_targets, int16_t x, int16_t y, uint8_t* reached) {
-    for(uint8_t i = 0; i < num_targets; i++) {
+uint8_t r_is_target_pin(RoutingTarget* target_list, uint16_t num_targets, int16_t x, int16_t y, uint8_t* reached) {
+    for(uint16_t i = 0; i < num_targets; i++) {
         if(target_list[i].x == x && target_list[i].y == y) {
             if(reached) *reached = target_list[i].reached;
             return 1;
@@ -479,7 +479,7 @@ uint8_t r_is_target_pin(RoutingTarget* target_list, uint8_t num_targets, int16_t
     return 0;
 }
 
-uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction, WavefrontCell source, cost_t cost, RoutingTarget* target_list, uint16_t num_targets, WavefrontCell* wavefront, uint32_t* wavefront_size_p, WavefrontCell* match_out, Point routing_source, cost_t pin_penalty, cost_t against_target_penalty) {
+uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction, WavefrontCell source, cost_t cost, RoutingTarget* target_list, uint16_t num_targets, WavefrontCell* wavefront, uint32_t* wavefront_size_p, WavefrontCell* match_out, Point routing_source, cost_t pin_penalty, cost_t against_target_penalty, uint16_t* target_idx_out) {
     int16_t x = source.x;
     int16_t y = source.y;
     uint8_t layer = source.layer;
@@ -523,12 +523,13 @@ uint8_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction,
 
     cell = r_get_grid_cell(layers + layer, x, y);
     if(cell.direction == DIR_SPCL) {
-        for(uint8_t i = 0; i < num_targets; i++) {
+        for(uint16_t i = 0; i < num_targets; i++) {
             if(target_list[i].x == x && target_list[i].y == y && !target_list[i].reached && layer == 0) {
                 //Only report the hit: the caller marks the target reached once it builds the route to it,
                 //otherwise a hit that is not routed (a second hit from the same cell, or a hit while seeding)
                 //leaves the target marked reached with no wire to it.
-                return 2 + i; //Reached a target
+                if(target_idx_out) *target_idx_out = i;
+                return 2; //Reached a target
             }
         }
         return 1; //Obstruction
@@ -830,7 +831,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             uint8_t trying_harder = !fast_and_ugly;
             //A seeding expansion below can land directly on an unreached target. That target may have no other free
             //neighbour, so the hit is kept and routed as a one-step connection instead of being searched for again.
-            uint8_t seed_hit_idx = 0xFF;
+            uint16_t seed_hit_idx = 0xFFFF;
             uint8_t seed_hit_dir = 0;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
@@ -838,12 +839,12 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 //route_counter++;
                 
                 //Expand
-                uint8_t target_idx = 0xFF;
+                uint16_t target_idx = 0xFFFF;
                 uint8_t run_dir = 0;
-                if(seed_hit_idx != 0xFF) {
+                if(seed_hit_idx != 0xFFFF) {
                     target_idx = seed_hit_idx;
                     run_dir = seed_hit_dir;
-                    seed_hit_idx = 0xFF;
+                    seed_hit_idx = 0xFFFF;
                 }else while(1) {
                     if(wavefront_size == 0/* || b_time() - start_time > 60*/) {
                         if(trying_harder) {
@@ -957,7 +958,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         if(has_m2_targets && top.layer == 0) via_cost_up /= 2;
                     }
                     cost_t lowest_target_cost = MAX_COST + 1;
-                    target_idx = 0xFF;
+                    target_idx = 0xFFFF;
                     for(uint8_t i = DIR_NORTH; i <= DIR_DOWN; i++) {
                         if(i == DIR_UP && !can_via_up) continue;
                         if(i == DIR_DOWN && !can_via_down) continue;
@@ -965,10 +966,11 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                         if(i == DIR_UP) cost = cell.cost + 1 + via_cost_up;
                         if(i == DIR_DOWN) cost = cell.cost + 1 + via_cost_down;
                         WavefrontCell temp;
-                        uint8_t ret = r_try_expand(layers, num_layers, i, top, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, &temp, source_location, pin_penalty, against_target_penalty);
-                        if(ret >= 2 && cost < lowest_target_cost) {
+                        uint16_t hit_idx = 0;
+                        uint8_t ret = r_try_expand(layers, num_layers, i, top, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, &temp, source_location, pin_penalty, against_target_penalty, &hit_idx);
+                        if(ret == 2 && cost < lowest_target_cost) {
                             lowest_target_cost = cost;
-                            target_idx = ret - 2;
+                            target_idx = hit_idx;
                             run_dir = r_inv_direction(i);
                         }
                     }
@@ -1099,7 +1101,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     break;
                 }
 
-                for(uint16_t i = 0; i < iter->num_outputs + 1; i++) {
+                for(uint32_t i = 0; i < (uint32_t)iter->num_outputs + 1; i++) {
                     WavefrontCell fake_source;
                     fake_source.layer = 0;
                     if(i == iter->num_outputs) {
@@ -1112,13 +1114,14 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     cost_t cost = r_closest_targ_distance(target_list, iter->num_outputs, fake_source.x, fake_source.y, NULL);
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
-                        if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
-                            seed_hit_idx = seed_ret - 2;
+                        uint16_t hit_idx = 0;
+                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty, &hit_idx);
+                        if(seed_ret == 2 && seed_hit_idx == 0xFFFF) {
+                            seed_hit_idx = hit_idx;
                             seed_hit_dir = r_inv_direction(i2);
                         }
                     }
-                    r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                    r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty, NULL);
                 }
 retry_route:
                 uint32_t closest_dist = 0xFFFFFFFF;
@@ -1140,9 +1143,10 @@ retry_route:
                                 fake_source.x = k;
                                 fake_source.y = j;
                                 for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                                    uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
-                                    if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
-                                        seed_hit_idx = seed_ret - 2;
+                                    uint16_t hit_idx = 0;
+                                    uint8_t seed_ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty, &hit_idx);
+                                    if(seed_ret == 2 && seed_hit_idx == 0xFFFF) {
+                                        seed_hit_idx = hit_idx;
                                         seed_hit_dir = r_inv_direction(i2);
                                     }
                                 }
@@ -1158,9 +1162,10 @@ retry_route:
                 }
                 if(!trying_harder && closest_dist != 0xFFFFFFFF) {
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
-                        if(seed_ret >= 2 && seed_hit_idx == 0xFF) {
-                            seed_hit_idx = seed_ret - 2;
+                        uint16_t hit_idx = 0;
+                        uint8_t seed_ret = r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty, &hit_idx);
+                        if(seed_ret == 2 && seed_hit_idx == 0xFFFF) {
+                            seed_hit_idx = hit_idx;
                             seed_hit_dir = r_inv_direction(i2);
                         }
                     }
