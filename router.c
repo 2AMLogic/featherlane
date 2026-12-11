@@ -726,8 +726,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
         if(swapped == 0 || total_count == 1) break;
     }
     LOG_INFO("Obstruction placement");
-    iter = placements;
-    while(iter) {
+    for(iter = placements; iter; iter = iter->next_node) {
         StandardCell* cell = iter->cell;
         uint8_t blockage_val = cell->m2blockage[iter->size_idx];
         if(blockage_val) {
@@ -741,7 +740,6 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 }
             }
         }
-        iter = iter->next_node;
     }
     LOG_INFO("Pin placement");
     iter = placements;
