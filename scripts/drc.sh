@@ -17,6 +17,18 @@ set -euo pipefail
 SAMPLE="${1:-samples/mcpu32.txt}"
 PDK_ROOT="${PDK_ROOT:-/opt/pdk}"
 MAGICRC="$PDK_ROOT/gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+if [ ! -f "$MAGICRC" ]; then
+    # Images lay the PDK out differently (versioned store directories); look for it.
+    FOUND="$(find "$PDK_ROOT" /opt -name gf180mcuD.magicrc -path '*libs.tech/magic*' 2>/dev/null | head -1 || true)"
+    if [ -n "$FOUND" ]; then
+        MAGICRC="$FOUND"
+    else
+        echo "PDK_ROOT=$PDK_ROOT holds:" >&2
+        ls -la "$PDK_ROOT" >&2 2>/dev/null || true
+        find /opt -maxdepth 3 -iname '*gf180*' >&2 2>/dev/null || true
+    fi
+fi
+echo "magicrc $MAGICRC"
 MAGIC="${MAGIC:-$(command -v magic || echo /opt/eda/magic/bin/magic)}"
 
 [ -f config.h ] && [ -d mag ] || { echo "run from the repository root" >&2; exit 2; }
