@@ -794,7 +794,8 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 uint8_t in_idx;
                 for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(target_mapping->cell_inputs[in_idx] == iter) break;
                 if(in_idx == CELL_MAX_INPUTS) {
-                    LOG_ERROR("%s", cell->name);
+                    LOG_ERROR("Driving cell %s is not listed in cell_inputs[] of target cell %s", cell->name, target_mapping->cell->name);
+                    free_c(target_list);
                     goto route_dealloc_ret;
                 }
                 Point input_loc = r_effective_input_loc(target_mapping, scl, in_idx);
