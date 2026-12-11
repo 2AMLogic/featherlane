@@ -1058,14 +1058,16 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     for(uint16_t j = 0; j < s.len; j++) {
                         r_apply_dir(s.direction, &run_x, &run_y, &run_layer);
                         GridCell cell = r_get_grid_cell(layers + run_layer, run_x, run_y);
-                        if(cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) continue;
                         uint8_t is_updown = s.direction == DIR_UP || s.direction == DIR_DOWN;
-                        if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
-                            LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
-                            free_c(r->steps);
-                            free_c(r);
-                            free_c(target_list);
-                            goto route_dealloc_ret;
+                        if(!is_updown && cell.direction == DIR_SPCL && (cell.cost & ~3) == OBS_PIN) continue;
+                        if(cell.direction != DIR_SPCL || cell.cost != OBS_PIN) {
+                            if(r_set_grid_cell(layers + run_layer, run_x, run_y, DIR_SPCL, is_updown ? OBS_SOURCE_VIA : OBS_SOURCE)) {
+                                LOG_ERROR("Out-of-bounds access during backtrace %u %u %u", run_x, run_y, run_layer);
+                                free_c(r->steps);
+                                free_c(r);
+                                free_c(target_list);
+                                goto route_dealloc_ret;
+                            }
                         }
                         if(s.direction == DIR_UP) {
                             if(run_layer <= 0) {
@@ -1075,7 +1077,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 free_c(target_list);
                                 goto route_dealloc_ret;
                             }
-                            r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            GridCell prev = r_get_grid_cell(layers + run_layer - 1, run_x, run_y);
+                            if(prev.direction != DIR_SPCL || prev.cost != OBS_PIN) {
+                                r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            }
                         }
                         if(s.direction == DIR_DOWN) {
                             if(run_layer + 1 >= num_layers) {
@@ -1085,7 +1090,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 free_c(target_list);
                                 goto route_dealloc_ret;
                             }
-                            r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            GridCell prev = r_get_grid_cell(layers + run_layer + 1, run_x, run_y);
+                            if(prev.direction != DIR_SPCL || prev.cost != OBS_PIN) {
+                                r_set_grid_cell(layers + run_layer + 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            }
                         }
                     }
                 }
