@@ -44,6 +44,8 @@ typedef struct Routing {
 typedef struct RoutingTarget {
     int32_t x;
     int32_t y;
+    CellMapping* mapping;
+    uint8_t in_idx;
     uint8_t reached;
 } RoutingTarget;
 

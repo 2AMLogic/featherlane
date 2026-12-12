@@ -462,8 +462,8 @@ void shdl_begin(char* infile, char* design_name) {
 		LogicNode l = conv_res->reg_output_nodes[i];
 		l.mapping->cell_inputs[1] = clock_1_node->mapping;
 		l.mapping->cell_inputs[2] = clock_2_node->mapping;
-		clock_1_node->mapping->num_outputs++;
-		clock_2_node->mapping->num_outputs++;
+		if(l.mapping->cell_inputs[0] != clock_1_node->mapping) clock_1_node->mapping->num_outputs++;
+		if(l.mapping->cell_inputs[0] != clock_2_node->mapping && clock_1_node->mapping != clock_2_node->mapping) clock_2_node->mapping->num_outputs++;
 	}
 	LOG_INFO("Link pass");
 	res = allocate_all_outputs(conv_res->signals_list);
@@ -505,7 +505,6 @@ void shdl_begin(char* infile, char* design_name) {
 						for(k = 0; k < CELL_MAX_INPUTS; k++) {
 							if(m2->cell_inputs[k] == m) {
 								m2->cell_inputs[k] = found->mapping;
-								break;
 							}
 						}
 					}
@@ -555,7 +554,6 @@ void shdl_begin(char* infile, char* design_name) {
 				CellMapping* input_dest = input->cell_outputs[j];
 				for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) if(input_dest->cell_inputs[i] == input) {
 					input_dest->cell_inputs[i] = buffer;
-					break;
 				}
 			}
 			input->cell_outputs = (CellMapping**)malloc_c(sizeof(CellMapping*));
