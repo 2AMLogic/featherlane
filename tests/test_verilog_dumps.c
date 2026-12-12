@@ -639,7 +639,7 @@ static int child_dump_design(void* raw) {
     free_pgms(pgm_comb, pgm_seq);
     dynmem_clean();
 
-    if (debug_dump_gl(scl, "design_trtl", circuit_outputs)) return 17;
+    if (debug_dump_gl(scl, "design_trtl", circuit_outputs, NULL)) return 17;
 
     if (ctx->run_place) {
         Rect small_core = {.x = 0, .y = 0, .width = 400, .height = 60};
@@ -651,8 +651,8 @@ static int child_dump_design(void* raw) {
                   circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed)) {
             return 19;
         }
-        if (debug_dump_gl(scl, "design_trtl", circuit_outputs)) return 20;
-        if (debug_dump_gl(scl, "design_trtl", circuit_outputs)) return 21;
+        if (debug_dump_gl(scl, "design_trtl", circuit_outputs, placements)) return 20;
+        if (debug_dump_gl(scl, "design_trtl", circuit_outputs, placements)) return 21;
     }
 
     return 0;
