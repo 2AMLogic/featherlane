@@ -21,8 +21,11 @@ take any of them separately.
 Fix 7 leaves less antenna margin: run the antenna check on the final layout.
 
 If you would rather take one file, `router.c` and `router.h` from this fork's
-`main` also work in `342fa56` (MCPU32 at your seed: 0 Magic DRC errors, LVS
-matches), but `main` does not have fix 3 yet.
+`main` also work in `342fa56`. `main` has fix 3 too, as `740b313`, which blocks
+the same cells. It marks them `OBS_VIA` where `c57261e` uses `OBS_NORMAL`.
+The result below (MCPU32 at your seed: 0 Magic DRC errors, LVS matches) was
+measured on a `main` from before `740b313` was merged. It has not been rerun
+on `6c3faa9`.
 
 ## Results
 
