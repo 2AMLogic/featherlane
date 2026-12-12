@@ -1099,7 +1099,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 goto route_early_malloc_ret;
                             }
                             cell = r_get_grid_cell(layers + run_layer - 1, run_x, run_y);
-                            if(cell.direction != DIR_SPCL || (cell.cost & ~3) != OBS_PIN) r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            if(cell.direction != DIR_SPCL || cell.cost != OBS_PIN) r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
                         }
                     }
                 }
