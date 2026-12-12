@@ -30,8 +30,9 @@ NETGEN="${NETGEN:-$(command -v netgen || echo /usr/bin/netgen)}"
 [ -x "$MAGIC" ] || { echo "no magic at $MAGIC" >&2; exit 2; }
 [ -x "$NETGEN" ] || { echo "no netgen at $NETGEN" >&2; exit 2; }
 
-rm -f drc/design_trtl.spice drc/design_trtl_ref.spice drc/lvs.out drc/lvs-summary.txt
+rm -f design_lvs.mag drc/dangling-ports.txt drc/design_trtl.spice drc/design_trtl_ref.spice drc/lvs.out drc/lvs-summary.txt
 
+python3 scripts/lvs_inline_io.py design_trtl.mag design_lvs.mag | tee drc/inline-io.log
 "$MAGIC" -dnull -noconsole -rcfile "$MAGICRC" scripts/lvs.tcl > drc/extract.log 2>&1
 [ -s drc/design_trtl.spice ] || { echo "extraction wrote no netlist" >&2; tail -20 drc/extract.log >&2; exit 2; }
 
@@ -51,12 +52,43 @@ foreach cell [cells list -all -circuit1] {
 TCL
 
 set +e
-"$NETGEN" -batch lvs "drc/design_trtl.spice design_trtl" "drc/design_trtl_ref.spice design_trtl" \
+"$NETGEN" -batch lvs "drc/design_trtl.spice design_lvs" "drc/design_trtl_ref.spice design_trtl" \
     drc/lvs_setup.tcl drc/lvs.out > drc/lvs.log 2>&1
 NETGEN_RC=$?
 set -e
 
-if grep -q "Netlists match uniquely" drc/lvs.out 2>/dev/null && ! grep -qi "netlists do not match" drc/lvs.out; then
+# Netgen matches nets by structure and only warns about a top-level port
+# that connects to nothing, so a pin left off its net could still "match".
+# Fail on any such port in the layout.
+python3 - drc/design_trtl.spice design_lvs > drc/dangling-ports.txt <<'PY'
+import sys, collections
+lines = []
+for raw in open(sys.argv[1]):
+    if raw.startswith("+") and lines:
+        lines[-1] += " " + raw[1:].strip()
+    else:
+        lines.append(raw.strip())
+ports, uses, top = [], collections.Counter(), False
+for l in lines:
+    w = l.split()
+    if not w:
+        continue
+    if w[0].lower() == ".subckt":
+        top = w[1] == sys.argv[2]
+        if top:
+            ports = w[2:]
+        continue
+    if w[0].lower() == ".ends":
+        top = False
+    elif top:
+        uses.update(w[1:-1])
+for p in ports:
+    if uses[p] == 0:
+        print(p)
+PY
+
+if grep -q "Netlists match uniquely" drc/lvs.out 2>/dev/null && ! grep -qi "netlists do not match" drc/lvs.out \
+        && [ ! -s drc/dangling-ports.txt ]; then
     RESULT=match
 else
     RESULT=mismatch
@@ -64,7 +96,9 @@ fi
 {
     echo "lvs $RESULT"
     echo "netgen_exit $NETGEN_RC"
-    grep -E "^(Final result|Circuit 1 contains|Circuit 2 contains|Number of (devices|nets)).*" drc/lvs.out | head -20 || true
+    echo "dangling_ports $(wc -l < drc/dangling-ports.txt | tr -d ' ') $(tr '\n' ' ' < drc/dangling-ports.txt)"
+    grep -A40 "^Circuit 1: design_lvs" drc/lvs.out | grep -E "Number of (devices|nets)|Mismatch" | head -4 || true
+    grep -E "^(Final result|Result:|Circuit 1 contains|Circuit 2 contains)" drc/lvs.out | tail -3 || true
     cat drc/gl2spice.log
 } > drc/lvs-summary.txt
 cat drc/lvs-summary.txt
