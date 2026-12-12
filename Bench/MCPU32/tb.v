@@ -77,8 +77,7 @@ design_trtl design_trtl(
 	.oeb(oeb),
 	.web(web),
 	.dout(dout),
-	.bus_enable(bus_enable),
-	.unused()
+	.bus_enable(bus_enable)
 );
 
 endmodule

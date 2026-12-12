@@ -1462,6 +1462,17 @@ restart_diode_loop:
                     sane = 0;
                 }
             }
+            for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+                if(iter->cell_inputs[i] == NULL) continue;
+                CellMapping* target_mapping = iter->cell_inputs[i];
+                for(uint8_t j = 0; j < CELL_MAX_INPUTS; j++) {
+                    if(j == i) continue;
+                    if(iter->cell_inputs[j] == NULL) continue;
+                    if(iter->cell_inputs[j] == target_mapping) {
+                        LOG_ERROR("Two or more inputs of cell %s%u share the same source", iter->cell->name, iter->cell->size_options[iter->size_idx]);
+                    }
+                }
+            }
         }
         iter = iter->next_node;
     }

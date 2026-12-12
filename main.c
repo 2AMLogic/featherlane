@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
 }
 
 #ifdef VERILOG_DUMPS
-void write_verilog_header(const char* module_name, LogicGenRet* conv_res, ftype* outfile, uint8_t regs) {
+void write_verilog_header(const char* module_name, LogicGenRet* conv_res, ftype* outfile, uint8_t regs, uint8_t power) {
 	b_fwrite((uint8_t *)"module ", 7, outfile);
 	b_fwrite((uint8_t *)module_name, strlen_c(module_name), outfile);
 	b_fwrite((uint8_t *)"(\n", 2, outfile);
@@ -57,6 +57,10 @@ void write_verilog_header(const char* module_name, LogicGenRet* conv_res, ftype*
 			b_fwrite((uint8_t *)"\n", 1, outfile);
 		}
 		iter = iter->next_node;
+	}
+	if(power) {
+		b_fwrite((uint8_t *)"\tinout VDD,\n", 12, outfile);
+		b_fwrite((uint8_t *)"\tinout VSS\n", 11, outfile);
 	}
 	b_fwrite((uint8_t *)");\n\n", 4, outfile);
 	if(regs) {
@@ -150,10 +154,10 @@ void write_nodes(LogicNode* node, ftype* outfile) {
 void gen_verilog_headers(const char* design_name, LogicGenRet* conv_res) {
 	LOG_INFO("Generating verilog headers");
 	ftype outfile = b_fopen("header.v", FILE_DIR_WRITE);
-	write_verilog_header(design_name, conv_res, &outfile, 1);
+	write_verilog_header(design_name, conv_res, &outfile, 1, 0);
 	b_fclose(&outfile);
 	outfile = b_fopen("header.gl.v", FILE_DIR_WRITE);
-	write_verilog_header(design_name, conv_res, &outfile, 0);
+	write_verilog_header(design_name, conv_res, &outfile, 0, 1);
 	b_fclose(&outfile);
 }
 
@@ -214,7 +218,7 @@ void debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
 	b_fclose(&outfile);
 }
 
-void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
+void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) {
 	//Debug: dump techmapped GL as Verilog
 	if(mapping->tag == 0x69696969) return; //We’ve been here before
 	mapping->tag = 0x69696969; //Mark as visited
@@ -244,6 +248,12 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 			sprintf(str_buff, "cell_%s_%lx (\n", mapping->printable_name, (uint64_t)mapping);
 		}else sprintf(str_buff, "cell_%lx (\n", (uint64_t)mapping);
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
+		if(power) {
+			b_fwrite((uint8_t *)"\t.VDD(VDD),\n", 12, outfile);
+			b_fwrite((uint8_t *)"\t.VSS(VSS),\n", 12, outfile);
+			b_fwrite((uint8_t *)"\t.VNW(VDD),\n", 12, outfile);
+			b_fwrite((uint8_t *)"\t.VPW(VSS),\n", 12, outfile);
+		}
 		for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
 			CellMapping* m = mapping->cell_inputs[i];
 			if(m == NULL) continue;
@@ -260,10 +270,10 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 		}
 	}
 	for(uint16_t i = 0; i < mapping->num_outputs; i++) {
-		if(mapping->cell_outputs[i]->cell == scl->diode_cell) write_cells(scl, mapping->cell_outputs[i], outfile);
+		if(mapping->cell_outputs[i]->cell == scl->diode_cell) write_cells(scl, mapping->cell_outputs[i], outfile, power);
 	}
 	for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
-		if(mapping->cell_inputs[i]) write_cells(scl, mapping->cell_inputs[i], outfile);
+		if(mapping->cell_inputs[i]) write_cells(scl, mapping->cell_inputs[i], outfile, power);
 	}
 }
 
@@ -273,7 +283,7 @@ void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outp
 	ftype outfile = b_fopen("module.gl.v", FILE_DIR_WRITE);
 	copy_verilog_header(&outfile, 0);
 	while(circuit_outputs) {
-		write_cells(scl, circuit_outputs->value, &outfile);
+		write_cells(scl, circuit_outputs->value, &outfile, 1);
 		circuit_outputs = circuit_outputs->next_node;
 	}
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
