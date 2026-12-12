@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #endif
 
-void shdl_begin(char* infile, char* design_name);
+uint8_t shdl_begin(char* infile, char* design_name);
 
 int main(int argc, char **argv) {
 	log_reset_time();
@@ -35,8 +35,7 @@ int main(int argc, char **argv) {
 	system("mkdir renders/");
 #endif
 
-	shdl_begin(argv[1], "design_trtl");
-	return 0;
+	return shdl_begin(argv[1], "design_trtl");
 }
 
 #ifdef VERILOG_DUMPS
@@ -379,10 +378,11 @@ void print_cell_statistics(StandardCell* cell, IntHashMap* cell_counts) {
 	}
 }
 
-void shdl_begin(char* infile, char* design_name) {
+uint8_t shdl_begin(char* infile, char* design_name) {
 	//verbose_logging = 0;
 	LOG_INFO("SHDL Start");
 	LOG_INFO("Design Entity \"%s\" from file \"%s\"", design_name, infile);
+	uint8_t ret = 1;
 	uint32_t last_line;
 	Node* pgm_comb;
 	Node* pgm_seq;
@@ -393,19 +393,19 @@ void shdl_begin(char* infile, char* design_name) {
 		log_error_line_start();
 		t_prerror(res);
 		log_line_end();
-		return;
+		return 1;
 	}
 	if(cn1 == NULL || cn2 == NULL) {
 		LOG_ERROR("Missing clock signal(s)");
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	LogicGenRet* conv_res = NULL;
 	res = logic_node_from_ast(pgm_comb, pgm_seq, &conv_res);
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	lg_nand_transform(conv_res->signals_list, 0);
 	lg_nand_transform(conv_res->reg_signals_list, 1);
@@ -422,7 +422,7 @@ void shdl_begin(char* infile, char* design_name) {
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 
 	LogicNode* clock_1_node = NULL;
@@ -673,12 +673,13 @@ void shdl_begin(char* infile, char* design_name) {
 	}
 	dynmem_stat();
 	LOG_INFO("Flow complete");
+	ret = 0;
 	goto flow_err_ret;
 late_err_ret:
 	lg_free_ret(conv_res);
 	free_pgms(pgm_comb, pgm_seq);
 	t_free_scl(scl);
-	return;
+	return ret;
 flow_err_ret:
 	b_flush();
 	CellMapping* iter_m = placements;
@@ -694,5 +695,5 @@ flow_err_ret:
 	}
 	if(pdn.stripes) free_c(pdn.stripes);
 	t_free_scl(scl);
-	return;
+	return ret;
 }
