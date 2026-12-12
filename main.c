@@ -633,21 +633,20 @@ void shdl_begin(char* infile, char* design_name) {
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
+	CellMapping* placements = NULL;
 	res = pdn_gen(scl, core_area, pdn_margin, pdn_spacing, pdn_width, &pdn);
 	if(res) {
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	CellMapping* clock_mappings[2];
 	clock_mappings[0] = clock_1_mapping;
 	clock_mappings[1] = clock_2_mapping;
-	CellMapping* placements = NULL;
 
 	dynmem_stat();
 	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
-		t_free_scl(scl);
-		return;
+		placements = NULL;
+		goto flow_err_ret;
 	}
 #ifdef VERILOG_DUMPS
 	debug_dump_gl(scl, design_name, circuit_outputs);
