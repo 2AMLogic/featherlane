@@ -301,79 +301,62 @@ void p_free_space(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row, ui
     if(free_right) *free_right = right;
 }
 
-uint8_t p_make_cell_fit_right(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row) {
-    RowBufferEntry* to_fit = p_buffer_entry_by_mapping(row, mapping);
-    while(1) {
-        RowBufferEntry* next = to_fit->next_node;
-        RowBufferEntry* prev = to_fit->prev_node;
-        uint8_t prev_width = prev ? prev->cell->cell->widths[prev->cell->size_idx] : 0;
-        if(prev && prev->cell->x >= to_fit->cell->x) {
-            //This happens sometimes
-            to_fit->cell->x = prev->cell->x + prev_width;
-            continue; //Try again
-        }
-        if(prev && prev->cell->x + prev_width > to_fit->cell->x) {
-            //Yet ANOTHER edge case!
-            to_fit->cell->x = prev->cell->x + prev_width;
-            continue; //Try again
-        }
-        if(next == NULL) return 1;
-        uint8_t to_fit_width = to_fit->cell->cell->widths[to_fit->cell->size_idx];
-        if(next->cell->x <= to_fit->cell->x) {
-            //This also happens sometimes
-            next->cell->x = to_fit->cell->x + to_fit_width;
-            to_fit = next;
-            continue; //Try again
-        }
-        uint32_t diffx = next->cell->x - to_fit->cell->x;
-        if(diffx >= to_fit_width) return 1;
-        diffx = to_fit_width - diffx;
-        uint8_t next_width = next->cell->cell->widths[next->cell->size_idx];
-        if(next->cell->x + diffx + next_width >= x_limit) return 0;
-        next->cell->x += diffx;
-        to_fit = next;
-        p_mark_dirty_after_move(next->cell);
-    }
-    return 0;
-}
+static const SCL* p_fit_scl = NULL;
 
-uint8_t p_make_cell_fit_left(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row) {
-    RowBufferEntry* to_fit = p_buffer_entry_by_mapping(row, mapping);
-    int32_t overlap;
-p_fit_l_retry:
-    overlap = p_check_overlap_exhaustive(to_fit->cell, row);
-    //Rare edge case which we’re going to handle by turning around and going the other direction
-    if(overlap < 0) return p_make_cell_fit_right(x_limit, to_fit->cell, row);
-    else if(overlap != 0 && to_fit->next_node) {
-        uint8_t ret = p_make_cell_fit_right(x_limit, to_fit->next_node->cell, row);
-        if(ret == 0) return ret;
-    }
-    while(1) {
-        RowBufferEntry* prev = to_fit->prev_node;
-        if(prev == NULL) return 1;
-        uint8_t prev_width = prev->cell->cell->widths[prev->cell->size_idx];
-        if(prev->cell->x > to_fit->cell->x) {
-            //This happens sometimes
-            to_fit->cell->x = prev->cell->x + prev_width;
-            goto p_fit_l_retry; //Try again, including the initial check
-        }
-        uint32_t diffx = to_fit->cell->x - prev->cell->x;
-        if(diffx >= prev_width) return 1;
-        diffx = prev_width - diffx;
-        if(prev->cell->x < diffx + 2) return 0;
-        prev->cell->x -= diffx;
-        to_fit = prev;
-        p_mark_dirty_after_move(prev->cell);
-    }
-    return 0;
-}
-
+//Legalize one row around `mapping`. The row list is in left-to-right order. Every cell has a leftmost and a
+//rightmost position that still leaves room for its neighbors; clamp `mapping` into that range, then push
+//neighbors outwards only as far as needed. Fails only when the row is really full.
 uint8_t p_make_cell_fit(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row) {
-    uint32_t free_left, free_right;
-    p_free_space(x_limit, mapping, row, &free_left, &free_right);
-    if(free_left == 0 && free_right == 0) return 0;
-    if(free_left > free_right) return p_make_cell_fit_left(x_limit, mapping, row);
-    else return p_make_cell_fit_right(x_limit, mapping, row);
+    const uint32_t lo = 2;
+    RowBufferEntry* first = row->next_node;
+    RowBufferEntry* at = p_buffer_entry_by_mapping(row, mapping);
+    if(at == NULL) return 0;
+    #define P_W(e) ((uint32_t)(e)->cell->cell->widths[(e)->cell->size_idx])
+    #define P_IS_IO(e) ((e)->cell->cell == p_fit_scl->input_cell || (e)->cell->cell == p_fit_scl->output_cell)
+    //IO cells on the west and east edges stay where they are
+    #define P_FIXED(e) (P_IS_IO(e) && ((e)->cell->x == 0 || (e)->cell->x >= x_limit))
+    if(P_FIXED(at)) {
+        at = at->cell->x == 0 ? at->next_node : at->prev_node;
+        if(at == NULL || P_FIXED(at)) return 1;
+    }
+    uint32_t used_left = 0, used_right = 0;
+    uint8_t before = 1;
+    for(RowBufferEntry* e = first; e; e = e->next_node) {
+        if(e == at) before = 0;
+        if(P_FIXED(e)) continue;
+        if(before) used_left += P_W(e);
+        else used_right += P_W(e);
+    }
+    if(lo + used_left + used_right > x_limit) {
+        return 0;
+    }
+    uint32_t x = at->cell->x;
+    if(x < lo + used_left) x = lo + used_left;
+    if(x > x_limit - used_right) x = x_limit - used_right;
+    if(x != at->cell->x) { at->cell->x = x; p_mark_dirty_after_move(at->cell); }
+    uint32_t edge = x + P_W(at);
+    uint32_t rest = used_right - P_W(at);
+    for(RowBufferEntry* e = at->next_node; e; e = e->next_node) {
+        if(P_FIXED(e)) continue;
+        x = e->cell->x;
+        if(x < edge) x = edge;
+        if(x > x_limit - rest) x = x_limit - rest;
+        if(x != e->cell->x) { e->cell->x = x; p_mark_dirty_after_move(e->cell); }
+        edge = x + P_W(e);
+        rest -= P_W(e);
+    }
+    edge = at->cell->x;
+    rest = used_left;
+    for(RowBufferEntry* e = at->prev_node; e; e = e->prev_node) {
+        if(P_FIXED(e)) continue;
+        x = e->cell->x;
+        if(x + P_W(e) > edge) x = edge - P_W(e);
+        rest -= P_W(e);
+        if(x < lo + rest) x = lo + rest;
+        if(x != e->cell->x) { e->cell->x = x; p_mark_dirty_after_move(e->cell); }
+        edge = x;
+    }
+    return 1;
 }
 
 uint8_t p_is_clock(CellMapping* mapping, CellMapping** clocks, uint8_t num_clocks) {
@@ -852,6 +835,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         LOG_ERROR("Core area is too small");
         return 1;
     }
+    p_fit_scl = scl;
     LOG_INFO("Generating initial placement");
     CellMapping* placements = NULL;
     {
@@ -987,6 +971,17 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
 
     uint8_t errors_found = 0;
     for(uint32_t i = 0; i < core_area.height; i++) {
+        uint8_t swapped = 1;
+        while(swapped) {
+            swapped = 0;
+            for(RowBufferEntry* e = row_buffers[i]->next_node; e && e->next_node; e = e->next_node) if(e->next_node->cell->x < e->cell->x) {
+                CellMapping* temp = e->cell;
+                e->cell = e->next_node->cell;
+                e->next_node->cell = temp;
+                swapped = 1;
+            }
+        }
+        if(row_buffers[i]->next_node && !p_make_cell_fit(x_limit, row_buffers[i]->next_node->cell, row_buffers[i])) goto place_fitter_error;
         uint16_t cells_counted = 0;
         RowBufferEntry* row = row_buffers[i]->next_node;
         if(row) {
@@ -1089,10 +1084,8 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
 
                 uint8_t buff_width = buffer->cell->widths[buffer->size_idx];
                 buffer->x = iter->x + iter->cell->widths[iter->size_idx];
-                uint8_t force_left = 0;
                 if(buffer->x + buff_width >= x_limit) {
                     buffer->x = iter->x - buff_width - 2;
-                    force_left = 1;
                 }
                 if((iter->cell == scl->input_cell || iter->cell == scl->output_cell) && buffer->x > widest_cell * 2) {
                     buffer->x -= widest_buffer + scl->tap_cell->widths[0];
@@ -1116,8 +1109,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
                 p_mark_dirty_after_move(buffer);
                 p_mark_dirty_after_move(iter);
                 //And now, we finally try to make it fit!
-                if(force_left) ret = p_make_cell_fit_left(x_limit, buffer, row_buffers[buffer->y]);
-                else ret = p_make_cell_fit(x_limit, buffer, row_buffers[buffer->y]);
+                ret = p_make_cell_fit(x_limit, buffer, row_buffers[buffer->y]);
                 if(!ret) goto place_fitter_error;
             }
         }
