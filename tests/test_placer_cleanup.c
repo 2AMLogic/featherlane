@@ -525,12 +525,23 @@ static int test_late_failure_clears_output_no_double_free(void) {
         fprintf(stderr, "FAIL test_late_failure: row_buffers or row_buffer_temps not freed\n");
         failed = 1;
     }
+    for (uint32_t i = 0; i < core_area.height + 1; i++) {
+        if (!tracker_call_was_freed(3 + i)) {
+            fprintf(stderr, "FAIL test_late_failure: RowBufferHead[%u] (alloc call #%u) leaked\n", i, 3 + i);
+            failed = 1;
+            break;
+        }
+    }
     if (!tracker_ptr_was_freed(circ.in_map) || !tracker_ptr_was_freed(circ.inv_map) || !tracker_ptr_was_freed(circ.out_map)) {
         fprintf(stderr, "FAIL test_late_failure: placement nodes not freed\n");
         failed = 1;
     }
     free_c(circ.in_outputs);
     free_c(circ.inv_outputs);
+    if (g_live_allocs != 0) {
+        fprintf(stderr, "FAIL test_late_failure: %d allocation(s) still live (row buffer heads / io_cells entries leaked)\n", g_live_allocs);
+        failed = 1;
+    }
 
     for (size_t i = 0; i < g_record_count; i++) {
         if (g_records[i].active) {
@@ -541,6 +552,219 @@ static int test_late_failure_clears_output_no_double_free(void) {
     tracker_reset();
     if (failed) return 1;
     printf("PASS test_late_failure_clears_output_no_double_free\n");
+    return 0;
+}
+
+static int test_oom_row_buffer_head_at(uint32_t fail_row, const char* name) {
+    tracker_reset();
+    TestCells tc;
+    init_test_scl(&tc);
+    TestCircuit circ;
+    init_test_circuit(&tc, &circ);
+
+    Rect core_area = {.x = 0, .y = 0, .width = 50, .height = 50};
+    PDN pdn = {.num_stripes = 0, .stripes = NULL};
+    CellMapping* placements = (CellMapping*)0x1;
+
+    int saved_out = -1;
+    FILE* tmp_out = NULL;
+    char outbuf[4096];
+    if (begin_capture(&saved_out, &tmp_out) != 0) {
+        tracker_reset();
+        return 1;
+    }
+
+    g_tracking_place = 1;
+    g_fail_on_size = (uint32_t)sizeof(RowBufferHead);
+    g_fail_size_nth = fail_row + 1;
+    g_poison_allocs = 1;
+    uint8_t rc = place(&tc.scl, &pdn, core_area, 100000, 80, 100000, 49, 1, 14,
+                       &circ.in_entry, &circ.out_entry, NULL, 0, &placements, 0x12345678UL);
+    g_tracking_place = 0;
+
+    end_capture(saved_out, tmp_out, outbuf, sizeof(outbuf));
+
+    int failed = 0;
+    if (rc != 1) {
+        fprintf(stderr, "FAIL %s: expected rc=1, got %u\n", name, rc);
+        failed = 1;
+    }
+    if (placements != NULL) {
+        fprintf(stderr, "FAIL %s: expected *f_placements==NULL, got %p\n", name, (void*)placements);
+        failed = 1;
+    }
+    if (strstr(outbuf, "ERROR") == NULL) {
+        fprintf(stderr, "FAIL %s: expected error log on head OOM, got:\n%s\n", name, outbuf);
+        failed = 1;
+    }
+    if (!tracker_call_was_freed(1) || !tracker_call_was_freed(2)) {
+        fprintf(stderr, "FAIL %s: row_buffers or row_buffer_temps leaked\n", name);
+        failed = 1;
+    }
+    for (uint32_t i = 0; i < fail_row; i++) {
+        if (!tracker_call_was_freed(3 + i)) {
+            fprintf(stderr, "FAIL %s: previously allocated RowBufferHead[%u] leaked\n", name, i);
+            failed = 1;
+            break;
+        }
+    }
+    if (!tracker_ptr_was_freed(circ.in_map) || !tracker_ptr_was_freed(circ.inv_map) || !tracker_ptr_was_freed(circ.out_map)) {
+        fprintf(stderr, "FAIL %s: placement nodes not freed\n", name);
+        failed = 1;
+    }
+    free_c(circ.in_outputs);
+    free_c(circ.inv_outputs);
+    if (g_live_allocs != 0 || g_double_frees != 0 || g_invalid_frees != 0) {
+        fprintf(stderr, "FAIL %s: live=%d double_frees=%d invalid_frees=%d\n",
+                name, g_live_allocs, g_double_frees, g_invalid_frees);
+        failed = 1;
+    }
+
+    for (size_t i = 0; i < g_record_count; i++) {
+        if (g_records[i].active) {
+            free(g_records[i].ptr);
+            g_records[i].active = 0;
+        }
+    }
+    tracker_reset();
+    if (failed) return 1;
+    printf("PASS %s\n", name);
+    return 0;
+}
+
+static int test_success_path_frees_row_buffers_keeps_placements(void) {
+    char orig_cwd[4096];
+    if (!getcwd(orig_cwd, sizeof(orig_cwd))) return 1;
+    char tmpdir[] = "/tmp/fl-placer-cleanup-rb-XXXXXX";
+    if (!mkdtemp(tmpdir)) return 1;
+    char renders_dir[512];
+    snprintf(renders_dir, sizeof(renders_dir), "%s/renders", tmpdir);
+    if (mkdir(renders_dir, 0700) != 0) {
+        rmdir(tmpdir);
+        return 1;
+    }
+    if (chdir(tmpdir) != 0) {
+        cleanup_renders_dir(tmpdir);
+        return 1;
+    }
+
+    tracker_reset();
+    TestCells tc;
+    init_test_scl(&tc);
+    TestCircuit circ;
+    init_test_circuit(&tc, &circ);
+
+    Rect core_area = {.x = 0, .y = 0, .width = 50, .height = 50};
+    PDN pdn = {.num_stripes = 0, .stripes = NULL};
+    CellMapping* placements = NULL;
+
+    int saved_out = -1;
+    FILE* tmp_out = NULL;
+    char outbuf[16384];
+    if (begin_capture(&saved_out, &tmp_out) != 0) {
+        if (chdir(orig_cwd) != 0) {
+            fprintf(stderr, "FAIL test_success_path_frees_row_buffers: failed to restore cwd\n");
+        }
+        cleanup_renders_dir(tmpdir);
+        tracker_reset();
+        return 1;
+    }
+
+    g_tracking_place = 1;
+    uint8_t rc = place(&tc.scl, &pdn, core_area, 100000, 80, 100000, 49, 1, 14,
+                       &circ.in_entry, &circ.out_entry, NULL, 0, &placements, 0x69141FB62169694UL);
+    g_tracking_place = 0;
+
+    end_capture(saved_out, tmp_out, outbuf, sizeof(outbuf));
+    int chdir_rc = chdir(orig_cwd);
+    cleanup_renders_dir(tmpdir);
+
+    int failed = 0;
+    if (chdir_rc != 0 || rc != 0 || placements == NULL) {
+        fprintf(stderr, "FAIL test_success_path_frees_row_buffers: chdir=%d rc=%u placements=%p\n%s\n",
+                chdir_rc, rc, (void*)placements, outbuf);
+        failed = 1;
+    }
+    if (g_double_frees != 0 || g_invalid_frees != 0) {
+        fprintf(stderr, "FAIL test_success_path_frees_row_buffers: double=%d invalid=%d\n",
+                g_double_frees, g_invalid_frees);
+        failed = 1;
+    }
+    if (!tracker_call_was_freed(1) || !tracker_call_was_freed(2)) {
+        fprintf(stderr, "FAIL test_success_path_frees_row_buffers: row_buffers or row_buffer_temps leaked on success\n");
+        failed = 1;
+    }
+    for (uint32_t i = 0; i < core_area.height + 1; i++) {
+        if (!tracker_call_was_freed(3 + i)) {
+            fprintf(stderr, "FAIL test_success_path_frees_row_buffers: RowBufferHead[%u] leaked on success\n", i);
+            failed = 1;
+            break;
+        }
+    }
+    for (uint32_t i = 0; i < 5; i++) {
+        uint32_t call_idx = 3 + core_area.height + 1 + i;
+        if (!tracker_call_was_freed(call_idx)) {
+            fprintf(stderr, "FAIL test_success_path_frees_row_buffers: initial RowBufferEntry (alloc call #%u) leaked on success\n", call_idx);
+            failed = 1;
+            break;
+        }
+    }
+
+    if (placements != NULL) {
+        if (placements->prev_node != NULL) {
+            fprintf(stderr, "FAIL test_success_path_frees_row_buffers: placements head has non-NULL prev_node\n");
+            failed = 1;
+        }
+        int seen_in = 0, seen_inv = 0, seen_out = 0;
+        CellMapping* prev = NULL;
+        CellMapping* cur = placements;
+        while (cur) {
+            if (cur->prev_node != prev) {
+                fprintf(stderr, "FAIL test_success_path_frees_row_buffers: broken prev_node link in placements\n");
+                failed = 1;
+                break;
+            }
+            if (cur == circ.in_map) seen_in = 1;
+            if (cur == circ.inv_map) seen_inv = 1;
+            if (cur == circ.out_map) seen_out = 1;
+            if (cur->cell == NULL || cur->x >= core_area.width || cur->y >= core_area.height) {
+                fprintf(stderr, "FAIL test_success_path_frees_row_buffers: corrupted CellMapping in placements\n");
+                failed = 1;
+                break;
+            }
+            for (uint16_t k = 0; k < cur->num_outputs; k++) {
+                if (cur->cell_outputs == NULL || cur->cell_outputs[k] == NULL) {
+                    fprintf(stderr, "FAIL test_success_path_frees_row_buffers: corrupted cell_outputs in placements\n");
+                    failed = 1;
+                    break;
+                }
+            }
+            prev = cur;
+            cur = cur->next_node;
+        }
+        if (!seen_in || !seen_inv || !seen_out) {
+            fprintf(stderr, "FAIL test_success_path_frees_row_buffers: missing original cells in placements (%d,%d,%d)\n",
+                    seen_in, seen_inv, seen_out);
+            failed = 1;
+        }
+        cur = placements;
+        while (cur) {
+            CellMapping* next = cur->next_node;
+            if (cur->cell_outputs) free_c(cur->cell_outputs);
+            free_c(cur);
+            cur = next;
+        }
+    }
+
+    if (g_live_allocs != 0 || g_double_frees != 0 || g_invalid_frees != 0) {
+        fprintf(stderr, "FAIL test_success_path_frees_row_buffers: live=%d double_frees=%d invalid_frees=%d after freeing placements\n",
+                g_live_allocs, g_double_frees, g_invalid_frees);
+        failed = 1;
+    }
+
+    tracker_reset();
+    if (failed) return 1;
+    printf("PASS test_success_path_frees_row_buffers_keeps_placements\n");
     return 0;
 }
 
@@ -638,6 +862,10 @@ int main(void) {
     failed |= test_oom_both_row_buffers_clears_output();
     failed |= test_oom_row_buffer_temps_skips_unallocated_heads();
     failed |= test_success_path_deterministic();
+    failed |= test_success_path_frees_row_buffers_keeps_placements();
+    failed |= test_oom_row_buffer_head_at(0, "test_oom_row_buffer_head_row0");
+    failed |= test_oom_row_buffer_head_at(25, "test_oom_row_buffer_head_middle");
+    failed |= test_oom_row_buffer_head_at(50, "test_oom_row_buffer_head_io_cells");
     if (failed) {
         fprintf(stderr, "SOME TESTS FAILED\n");
         return 1;

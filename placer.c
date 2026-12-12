@@ -875,6 +875,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     uint32_t x_limit = core_area.width - widest_cell * 2 - io_width;
     iter = placements;
 
+    uint8_t place_ret = 1;
     RowBufferHead** row_buffers = (RowBufferHead**)malloc_c(sizeof(RowBufferHead*) * (core_area.height + 1));
     if(row_buffers) memset_c((char*)row_buffers, 0, sizeof(RowBufferHead*) * (core_area.height + 1));
     RowBufferEntry** row_buffer_temps = (RowBufferEntry**)malloc_c(sizeof(RowBufferEntry*) * core_area.height);
@@ -884,6 +885,10 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     }
     for(uint32_t i = 0; i < (core_area.height + 1); i++) {
         row_buffers[i] = (RowBufferHead*)malloc_c(sizeof(RowBufferHead));
+        if(row_buffers[i] == NULL) {
+            LOG_ERROR("Placer out of memory allocating row buffer head");
+            goto place_free_ret;
+        }
         memset_c((char*)(row_buffers[i]), 0, sizeof(RowBufferHead));
     }
     memset_c((char*)row_buffer_temps, 0, sizeof(RowBufferEntry*) * core_area.height);
@@ -1479,7 +1484,8 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         iter = iter->next_node;
     }
 
-    return 0;
+    place_ret = 0;
+    goto place_free_row_buffers;
 place_free_ret:
     while(placements) {
         CellMapping* temp = placements->next_node;
@@ -1487,21 +1493,22 @@ place_free_ret:
         placements = temp;
     }
     *f_placements = NULL;
+place_free_row_buffers:
     if(row_buffer_temps) free_c(row_buffer_temps);
     if(row_buffers) {
-        for(uint32_t i = 0; i < core_area.height; i++) {
+        for(uint32_t i = 0; i < core_area.height + 1; i++) {
             if(row_buffers[i] == NULL) continue;
             RowBufferEntry* temp1 = row_buffers[i]->next_node;
-            if(temp1 == NULL) continue;
             while(temp1) {
                 RowBufferEntry* temp2 = temp1->next_node;
                 free_c(temp1);
                 temp1 = temp2;
             }
+            free_c(row_buffers[i]);
         }
         free_c(row_buffers);
     }
-    return 1;
+    return place_ret;
 place_fitter_error:
     LOG_ERROR("Could not fit more cells on row - try increasing available area");
     goto place_free_ret;
