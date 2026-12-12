@@ -194,7 +194,7 @@ static int child_dump_verilog_missing_hdr(void* raw) {
 static int child_dump_gl_missing_hdr(void* raw) {
     (void)raw;
     log_reset_time();
-    return debug_dump_gl(NULL, "test_design", NULL);
+    return debug_dump_gl(NULL, "test_design", NULL, NULL);
 }
 
 static int test_readonly_cwd(const char* cells_src, const char* design_path) {
