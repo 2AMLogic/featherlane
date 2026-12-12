@@ -653,6 +653,23 @@ uint16_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction
     return 0; //Expansion complete
 }
 
+//Count input pins that have a driver but received no routing. Each one is an open net in the layout.
+uint32_t r_count_unrouted_inputs(CellMapping* placements) {
+    uint32_t unrouted = 0;
+    for(CellMapping* iter = placements; iter; iter = iter->next_node) {
+        for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+            CellMapping* driver = iter->cell_inputs[i];
+            if(driver == NULL || iter->routings[i] != NULL) continue;
+            for(uint16_t j = 0; j < driver->num_outputs; j++) if(driver->cell_outputs[j] == iter) {
+                LOG_ERROR("Input %u of %s at (%u %u) was left without a route", i, iter->cell->name, iter->x, iter->y);
+                unrouted++;
+                break;
+            }
+        }
+    }
+    return unrouted;
+}
+
 uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_layers, cost_t against_dir_penalty, cost_t via_penalty, cost_t pin_penalty, cost_t against_target_penalty, uint8_t min_via_spacing, uint8_t fast_and_ugly, PDN* pdn) {
     Rect routing_area = {.x = 0, .y = 0, .width = core_area.width * scl->cell_width, .height = core_area.height * scl->cell_height};
     if(routing_area.width >= MAX_GRID_SIZE || routing_area.height >= MAX_GRID_SIZE) {
@@ -1184,6 +1201,12 @@ retry_route:
     for(uint8_t i = 0; i < num_layers; i++) free_c(layers[i].grid);
     free_c(layers);
     free_c(wavefront);
+    uint32_t unrouted = r_count_unrouted_inputs(placements);
+    if(unrouted) {
+        LOG_ERROR("%u input pins were left without a route", unrouted);
+        return 1;
+    }
+    LOG_INFO("All input pins routed");
     return 0;
 route_early_malloc_ret:
 LOG_ERROR("Failed to allocate memory for routing grid");
