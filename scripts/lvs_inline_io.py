@@ -10,10 +10,14 @@ subcell's net, so some ports come out connected to nothing, though a flat
 extraction shows the metal is connected. Painting the io cells' geometry
 into the top cell puts each label on top-level metal and avoids that. The
 io cells hold no devices, so this changes nothing electrically. Their
-labels (VDD, VSS, wells) are dropped; the top cell has its own.
+labels (VDD, VSS, wells) and well paint are dropped; the top cell has its own.
 """
 import os
 import sys
+
+# The io cells' wells hold no devices; merged into the top cell they would
+# only add floating nodes.
+WELLS = {"nwell", "pwell"}
 
 
 def read_mag(path):
@@ -57,6 +61,8 @@ def main():
                 io_cells[cell] = read_mag(os.path.join(mag_dir, cell + ".mag"))[1]
             a, b, c, d, e, f = transform
             for layer, rects in io_cells[cell].items():
+                if layer in WELLS:
+                    continue
                 for x0, y0, x1, y1 in rects:
                     xa, ya = a * x0 + b * y0 + c, d * x0 + e * y0 + f
                     xb, yb = a * x1 + b * y1 + c, d * x1 + e * y1 + f
@@ -67,24 +73,41 @@ def main():
         keep.append(line)
         i += 1
 
-    # Add the io paint to the top cell's layer sections, creating any that
-    # are missing just before << labels >> (or << end >>).
+    # Add the io paint to the top cell's layer sections. Paint sections come
+    # before the first `use` line (or << labels >> / << end >> if the cell
+    # has no instances); layers the top cell lacks are added there.
     out, seen = [], set()
-    section = None
+    section, flushed = None, False
+
+    def flush_current():
+        if section in extra and section not in seen:
+            out.extend(f"rect {x0} {y0} {x1} {y1}" for x0, y0, x1, y1 in extra[section])
+            seen.add(section)
+
+    def flush_missing():
+        for layer, rects in extra.items():
+            if layer not in seen:
+                out.append(f"<< {layer} >>")
+                out.extend(f"rect {x0} {y0} {x1} {y1}" for x0, y0, x1, y1 in rects)
+                seen.add(layer)
+
     for line in keep:
-        if line.startswith("<< ") and line.endswith(" >>"):
-            name = line[3:-3]
-            if section in extra and section not in seen:
-                out += [f"rect {x0} {y0} {x1} {y1}" for x0, y0, x1, y1 in extra[section]]
-                seen.add(section)
-            if name in ("labels", "properties", "end"):
-                for layer, rects in extra.items():
-                    if layer not in seen:
-                        out.append(f"<< {layer} >>")
-                        out += [f"rect {x0} {y0} {x1} {y1}" for x0, y0, x1, y1 in rects]
-                        seen.add(layer)
+        is_header = line.startswith("<< ") and line.endswith(" >>")
+        name = line[3:-3] if is_header else None
+        if not flushed and (line.startswith("use ") or name in ("labels", "properties", "end")):
+            flush_current()
+            flush_missing()
+            flushed, section = True, None
+        elif is_header and not flushed:
+            flush_current()
+        if is_header:
             section = name
         out.append(line)
+    if seen != set(extra):
+        sys.exit(f"lvs_inline_io: could not place layers {sorted(set(extra) - seen)}")
+    first_use = next((i for i, l in enumerate(out) if l.startswith("use ")), len(out))
+    if any(l.startswith("<< ") and l[3:-3] not in ("labels", "properties", "end") for l in out[first_use:]):
+        sys.exit("lvs_inline_io: paint after the first use line; refusing to write a malformed cell")
     with open(dst, "w") as f:
         f.write("\n".join(out) + "\n")
     n = sum(1 for l in lines if l.startswith("use io_"))
