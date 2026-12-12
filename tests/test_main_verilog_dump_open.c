@@ -24,35 +24,49 @@ static const char* TINY_DESIGN =
     "clocked clk,clk_n;\n"
     "r <= a;\n";
 
-static int remove_tree(const char* path) {
-    struct stat st;
-    if (lstat(path, &st) != 0) {
-        return errno == ENOENT ? 0 : -1;
+/* Remove every entry under dirfd. Works fd-relative (openat/unlinkat) so no
+ * path is checked and then acted on by name. Takes ownership of dirfd. */
+static int remove_children(int dirfd) {
+    int rc = 0;
+    if (fchmod(dirfd, 0755) != 0) {
+        /* Best effort: only needed for read-only directories. */
     }
-    if (S_ISDIR(st.st_mode)) {
-        chmod(path, 0755);
-        DIR* dir = opendir(path);
-        if (!dir) return -1;
-        struct dirent* ent;
-        while ((ent = readdir(dir)) != NULL) {
-            if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
-                continue;
-            }
-            char child[4096];
-            int n = snprintf(child, sizeof(child), "%s/%s", path, ent->d_name);
-            if (n < 0 || (size_t)n >= sizeof(child)) {
-                closedir(dir);
-                return -1;
-            }
-            if (remove_tree(child) != 0) {
-                closedir(dir);
-                return -1;
-            }
+    DIR* dir = fdopendir(dirfd);
+    if (!dir) {
+        close(dirfd);
+        return -1;
+    }
+    struct dirent* ent;
+    while (rc == 0 && (ent = readdir(dir)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+            continue;
         }
-        closedir(dir);
-        return rmdir(path);
+        struct stat st;
+        if (fstatat(dirfd, ent->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            rc = -1;
+        } else if (S_ISDIR(st.st_mode)) {
+            int child = openat(dirfd, ent->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+            if (child < 0 || remove_children(child) != 0 ||
+                unlinkat(dirfd, ent->d_name, AT_REMOVEDIR) != 0) {
+                rc = -1;
+            }
+        } else if (unlinkat(dirfd, ent->d_name, 0) != 0) {
+            rc = -1;
+        }
     }
-    return unlink(path);
+    closedir(dir);
+    return rc;
+}
+
+static int remove_tree(const char* path) {
+    int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (fd < 0) {
+        if (errno == ENOENT) return 0;
+        if (errno == ENOTDIR || errno == ELOOP) return unlink(path);
+        return -1;
+    }
+    if (remove_children(fd) != 0) return -1;
+    return rmdir(path);
 }
 
 static int copy_file(const char* src_path, const char* dst_path) {
