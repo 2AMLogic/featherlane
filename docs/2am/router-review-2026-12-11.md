@@ -3,6 +3,8 @@
 **Reviewed:** upstream commit
 [`20f5be7`](https://codeberg.org/TholinVali/FeatherLane/commit/20f5be7ade3412019d896b090b2ddfb25778c324)
 ("Fix more DRC errors"), 2026-12-11.
+**Newer code:** fixes for upstream `342fa56` are in
+[fixes-for-342fa56.md](fixes-for-342fa56.md).
 **Scope:** `router.c`, plus one line in `streamout.c` that the router feeds.
 **Method:** a static read of the code, followed by test runs of
 `samples/mcpu32.txt` with the stock `config.h` (built without
@@ -17,7 +19,7 @@ commit, and each heading links to the lines on Codeberg.
 
 | # | Finding | Effect | Confidence |
 |---|---|---|---|
-| 1 | Targets are marked reached with no wire | Open net, silently | **Confirmed:** 26 open pins on MCPU32 |
+| 1 | Targets are marked reached with no wire | Open net, silently | **Confirmed:** 26 open pins on MCPU32 (all antenna diodes at the stock seed) |
 | 2 | Via penalty skipped on bottom and top layers | Too many M1↔M2 vias | **Confirmed:** via3 −23% once fixed |
 | 3 | `uint8_t` counters on fanout ≥ 254 | Hang or wrong target | High (if such nets reach the router) |
 | 4 | `uint8_t` step index on routes > 255 segments | Corrupt route or hang | High (rare trigger) |
@@ -70,6 +72,10 @@ it would come and go between designs and runs.
 **Confirmed.** On `samples/mcpu32.txt`, 26 input pins have a driver that
 lists them as a fanout target but get no `Routing`, and the flow still says
 "Flow complete".
+
+At the stock seed all 26 are antenna-diode pins, so the logic is intact. At
+other seeds the same bug opens logic inputs: 2 of 8 completed VGA3 seeds had
+one.
 
 **Fix:** make `r_try_expand` report a target hit without setting `reached`,
 and set it only where the backtrace for that target is built. Ignoring
