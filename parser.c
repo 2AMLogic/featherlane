@@ -623,7 +623,11 @@ uint8_t check_references(Node* n) {
 char t_token_buffer[128];
 
 uint8_t t_parse(char* infile, uint32_t* last_line, Node** res_combinatorial, Node** res_sequential, char** clock_name_1, char** clock_name_2) {
-	t_infp = b_fopen(infile, FILE_DIR_READ);
+	t_infp = infile ? b_fopen(infile, FILE_DIR_READ) : NULL;
+	if(t_infp == NULL) {
+		LOG_ERROR("Could not open input file %s", infile ? infile : "(null)");
+		return IO_ERROR;
+	}
 	t_bpos = 9999;
 	*last_line = 1;
 	char c = ' ';

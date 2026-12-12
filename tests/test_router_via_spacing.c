@@ -243,7 +243,7 @@ static int test_committed_obs_source_via(void) {
     init_cell(&wall_c, "WALL", 3);
     init_cell(&sep_c, "SEP", 2);
 
-    src_c.output_locs[0] = (Point){0, 2};
+    src_c.output_locs[0] = (Point){0, 1};
     dst_c1.input_locs[0][0] = (Point){0, 5};
     dst_c2.input_locs[0][0] = (Point){1, 0};
     wall_c.m2blockage[0] = 1;
@@ -261,7 +261,7 @@ static int test_committed_obs_source_via(void) {
     CellMapping *s1_outs[2] = {&d1, &d2};
     s1.cell = &src_c;  s1.x = 4;  s1.y = 2; s1.wire_len = 1;  s1.num_outputs = 2; s1.cell_outputs = s1_outs;
     d1.cell = &dst_c1; d1.x = 13; d1.y = 2; d1.wire_len = 50; d1.cell_inputs[0] = &s1;
-    d2.cell = &dst_c2; d2.x = 14; d2.y = 2; d2.wire_len = 50; d2.cell_inputs[0] = &s1;
+    d2.cell = &dst_c2; d2.x = 14; d2.y = 1; d2.wire_len = 50; d2.cell_inputs[0] = &s1;
 
     for(uint32_t r = 0; r < 4; r++) {
         walls[r].cell = &wall_c; walls[r].x = 7;  walls[r].y = r; walls[r].wire_len = 50;
@@ -463,6 +463,170 @@ static int test_bottom_edge_wraparound(void) {
     return fail;
 }
 
+static int test_metal1_pin_and_target_pin_not_blocking(void) {
+    const char *label = "metal1_pin_and_target_pin_not_blocking";
+    SCL scl;
+    memset(&scl, 0, sizeof(scl));
+    scl.cell_width = 1;
+    scl.cell_height = 7;
+
+    StandardCell src_c, dst_c, pin_c, guard_c, wall_l_c, wall_r_c, wall_d_c;
+    init_cell(&src_c, "SRC", 1);
+    init_cell(&dst_c, "DST", 1);
+    init_cell(&pin_c, "PIN", 1);
+    init_cell(&guard_c, "GRD", 1);
+    init_cell(&wall_l_c, "WL", 5);
+    init_cell(&wall_r_c, "WR", 5);
+    init_cell(&wall_d_c, "WD", 5);
+
+    src_c.output_locs[0] = (Point){0, 3};
+    dst_c.input_locs[0][0] = (Point){0, 3};
+    pin_c.input_locs[0][0] = (Point){0, 1};
+    guard_c.input_locs[0][0] = (Point){0, 4};
+    wall_l_c.m2blockage[0] = 1;
+    wall_l_c.m2blockage_width[0] = 4;
+    wall_r_c.m2blockage[0] = 1;
+    wall_r_c.m2blockage_width[0] = 4;
+    wall_d_c.m2blockage[0] = 1;
+    wall_d_c.m2blockage_width[0] = 4;
+
+    CellMapping s1, d1, p_left, s2, d2, g_s1;
+    CellMapping wl[4], wr[4], wd[4];
+    memset(&s1, 0, sizeof(s1));
+    memset(&d1, 0, sizeof(d1));
+    memset(&p_left, 0, sizeof(p_left));
+    memset(&s2, 0, sizeof(s2));
+    memset(&d2, 0, sizeof(d2));
+    memset(&g_s1, 0, sizeof(g_s1));
+    memset(wl, 0, sizeof(wl));
+    memset(wr, 0, sizeof(wr));
+    memset(wd, 0, sizeof(wd));
+
+    CellMapping *s1_outs[1] = {&d1};
+    CellMapping *s2_outs[1] = {&d2};
+
+    s1.cell = &src_c; s1.x = 6; s1.y = 2; s1.wire_len = 1; s1.num_outputs = 1; s1.cell_outputs = s1_outs;
+    d1.cell = &dst_c; d1.x = 14; d1.y = 2; d1.wire_len = 50; d1.cell_inputs[0] = &s1;
+    g_s1.cell = &guard_c; g_s1.x = 6; g_s1.y = 2; g_s1.wire_len = 50;
+    p_left.cell = &pin_c; p_left.x = 5; p_left.y = 2; p_left.wire_len = 50;
+
+    s2.cell = &src_c; s2.x = 1; s2.y = 2; s2.wire_len = 20; s2.num_outputs = 1; s2.cell_outputs = s2_outs;
+    d2.cell = &dst_c; d2.x = 15; d2.y = 2; d2.wire_len = 50; d2.cell_inputs[0] = &s2;
+
+    for(uint32_t r = 0; r < 4; r++) {
+        wl[r].cell = &wall_l_c; wl[r].x = 1;  wl[r].y = r; wl[r].wire_len = 50;
+        wr[r].cell = &wall_r_c; wr[r].x = 6;  wr[r].y = r; wr[r].wire_len = 50;
+        wd[r].cell = &wall_d_c; wd[r].x = 12; wd[r].y = r; wd[r].wire_len = 50;
+    }
+
+    CellMapping *nodes[18] = {
+        &s1, &d1, &g_s1, &p_left, &s2, &d2,
+        &wl[0], &wl[1], &wl[2], &wl[3],
+        &wr[0], &wr[1], &wr[2], &wr[3],
+        &wd[0], &wd[1], &wd[2], &wd[3]
+    };
+    link_nodes(nodes, 18);
+
+    PDN pdn = {.stripes = NULL, .num_stripes = 0};
+    Rect core_area = {.x = 0, .y = 0, .width = 20, .height = 4};
+    uint8_t rc = route(nodes[0], &scl, core_area, 3, 35, 18, 0, 30, 1, 0, &pdn);
+    int fail = 0;
+    if(rc != 0 || d1.routings[0] == NULL || d2.routings[0] == NULL) {
+        fprintf(stderr, "FAIL [%s]: expected both nets to route cleanly past metal1 pins and onto target pin (rc=%u)\n", label, rc);
+        fail = 1;
+    } else {
+        ViaRecord vias[64];
+        uint32_t n_vias = collect_vias(nodes[0], &scl, vias, 64);
+        uint8_t got_between_m1_pins = 0;
+        uint8_t got_d1_pin_via = 0;
+        uint8_t got_d2_pin_via = 0;
+        for(uint32_t i = 0; i < n_vias; i++) {
+            if(vias[i].net_id == 1 && !vias[i].is_pin && vias[i].x == 6 && vias[i].y == 15) got_between_m1_pins = 1;
+            if(vias[i].net_id == 1 && vias[i].is_pin && vias[i].x == 14 && vias[i].y == 17) got_d1_pin_via = 1;
+            if(vias[i].net_id == 2 && vias[i].is_pin && vias[i].x == 15 && vias[i].y == 17) got_d2_pin_via = 1;
+        }
+        if(!got_between_m1_pins || !got_d1_pin_via || !got_d2_pin_via) {
+            fprintf(stderr, "FAIL [%s]: expected via at (6,15) between m1 pins (%u) and adjacent target pin vias (14,17)/(15,17) (%u/%u)\n",
+                    label, got_between_m1_pins, got_d1_pin_via, got_d2_pin_via);
+            fail = 1;
+        }
+    }
+    free_routings(nodes[0]);
+    return fail;
+}
+
+static int test_cross_via_layer_search_not_blocking(void) {
+    const char *label = "cross_via_layer_search_not_blocking";
+    SCL scl;
+    memset(&scl, 0, sizeof(scl));
+    scl.cell_width = 1;
+    scl.cell_height = 7;
+
+    StandardCell s_horiz_a, d_horiz_a, s_horiz_b, d_horiz_b;
+    StandardCell s_vert, d_vert;
+    StandardCell s_trap_c, d_trap_c, wall_c;
+
+    init_cell(&s_horiz_a, "SHA", 1); s_horiz_a.output_locs[0] = (Point){1, 6};
+    init_cell(&d_horiz_a, "DHA", 1); d_horiz_a.input_locs[0][0] = (Point){1, 6};
+    init_cell(&s_horiz_b, "SHB", 1); s_horiz_b.output_locs[0] = (Point){1, 0};
+    init_cell(&d_horiz_b, "DHB", 1); d_horiz_b.input_locs[0][0] = (Point){1, 0};
+    init_cell(&s_vert, "SV", 1);     s_vert.output_locs[0] = (Point){0, 1};
+    init_cell(&d_vert, "DV", 1);     d_vert.input_locs[0][0] = (Point){0, 5};
+    init_cell(&s_trap_c, "STR", 1);  s_trap_c.output_locs[0] = (Point){0, 3};
+    init_cell(&d_trap_c, "DTR", 1);  d_trap_c.input_locs[0][0] = (Point){0, 3};
+    init_cell(&wall_c, "WALL", 6);   wall_c.m2blockage[0] = 1; wall_c.m2blockage_width[0] = 5;
+
+    CellMapping ha_s, ha_d, hb_s, hb_d, vl_s, vl_d, vr_s, vr_d, tr_s, tr_d, walls[4];
+    memset(&ha_s, 0, sizeof(ha_s)); memset(&ha_d, 0, sizeof(ha_d));
+    memset(&hb_s, 0, sizeof(hb_s)); memset(&hb_d, 0, sizeof(hb_d));
+    memset(&vl_s, 0, sizeof(vl_s)); memset(&vl_d, 0, sizeof(vl_d));
+    memset(&vr_s, 0, sizeof(vr_s)); memset(&vr_d, 0, sizeof(vr_d));
+    memset(&tr_s, 0, sizeof(tr_s)); memset(&tr_d, 0, sizeof(tr_d));
+    memset(walls, 0, sizeof(walls));
+
+    CellMapping *ha_o[1] = {&ha_d};
+    CellMapping *hb_o[1] = {&hb_d};
+    CellMapping *vl_o[1] = {&vl_d};
+    CellMapping *vr_o[1] = {&vr_d};
+    CellMapping *tr_o[1] = {&tr_d};
+
+    ha_s.cell = &s_horiz_a; ha_s.x = 5;  ha_s.y = 3; ha_s.wire_len = 1;  ha_s.num_outputs = 1; ha_s.cell_outputs = ha_o;
+    ha_d.cell = &d_horiz_a; ha_d.x = 13; ha_d.y = 3; ha_d.wire_len = 50; ha_d.cell_inputs[0] = &ha_s;
+
+    hb_s.cell = &s_horiz_b; hb_s.x = 5;  hb_s.y = 1; hb_s.wire_len = 2;  hb_s.num_outputs = 1; hb_s.cell_outputs = hb_o;
+    hb_d.cell = &d_horiz_b; hb_d.x = 13; hb_d.y = 1; hb_d.wire_len = 50; hb_d.cell_inputs[0] = &hb_s;
+
+    vl_s.cell = &s_vert;    vl_s.x = 9;  vl_s.y = 2; vl_s.wire_len = 3;  vl_s.num_outputs = 1; vl_s.cell_outputs = vl_o;
+    vl_d.cell = &d_vert;    vl_d.x = 9;  vl_d.y = 2; vl_d.wire_len = 50; vl_d.cell_inputs[0] = &vl_s;
+
+    vr_s.cell = &s_vert;    vr_s.x = 11; vr_s.y = 2; vr_s.wire_len = 4;  vr_s.num_outputs = 1; vr_s.cell_outputs = vr_o;
+    vr_d.cell = &d_vert;    vr_d.x = 11; vr_d.y = 2; vr_d.wire_len = 50; vr_d.cell_inputs[0] = &vr_s;
+
+    tr_s.cell = &s_trap_c;  tr_s.x = 10; tr_s.y = 2; tr_s.wire_len = 20; tr_s.num_outputs = 1; tr_s.cell_outputs = tr_o;
+    tr_d.cell = &d_trap_c;  tr_d.x = 18; tr_d.y = 2; tr_d.wire_len = 50; tr_d.cell_inputs[0] = &tr_s;
+
+    for(uint32_t r = 0; r < 4; r++) {
+        walls[r].cell = &wall_c; walls[r].x = 7; walls[r].y = r; walls[r].wire_len = 50;
+    }
+
+    CellMapping *nodes[14] = {
+        &ha_s, &ha_d, &hb_s, &hb_d, &vl_s, &vl_d, &vr_s, &vr_d, &tr_s, &tr_d,
+        &walls[0], &walls[1], &walls[2], &walls[3]
+    };
+    link_nodes(nodes, 14);
+
+    PDN pdn = {.stripes = NULL, .num_stripes = 0};
+    Rect core_area = {.x = 0, .y = 0, .width = 22, .height = 4};
+    uint8_t rc = route(nodes[0], &scl, core_area, 3, 35, 18, 0, 30, 2, 0, &pdn);
+    int fail = 0;
+    if(rc != 0 || tr_d.routings[0] == NULL) {
+        fprintf(stderr, "FAIL [%s]: trapped net failed to stack via3 over search via2 (rc=%u)\n", label, rc);
+        fail = 1;
+    }
+    free_routings(nodes[0]);
+    return fail;
+}
+
 int main(void) {
     int fails = 0;
     fails += test_committed_obs_via_symmetric(1, 1);
@@ -471,6 +635,8 @@ int main(void) {
     fails += test_committed_obs_source_via();
     fails += test_left_edge_wraparound();
     fails += test_bottom_edge_wraparound();
+    fails += test_metal1_pin_and_target_pin_not_blocking();
+    fails += test_cross_via_layer_search_not_blocking();
     if(fails) {
         fprintf(stderr, "test_router_via_spacing: %d case(s) failed\n", fails);
         return 1;

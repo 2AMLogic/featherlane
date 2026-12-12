@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #endif
 
-void shdl_begin(char* infile, char* design_name);
+uint8_t shdl_begin(char* infile, char* design_name);
 
 int main(int argc, char **argv) {
 	log_reset_time();
@@ -35,8 +35,7 @@ int main(int argc, char **argv) {
 	system("mkdir renders/");
 #endif
 
-	shdl_begin(argv[1], "design_trtl");
-	return 0;
+	return shdl_begin(argv[1], "design_trtl");
 }
 
 #ifdef VERILOG_DUMPS
@@ -147,18 +146,32 @@ void write_nodes(LogicNode* node, ftype* outfile) {
 	for(uint8_t i = 0; i < 3; i++) if(node->inputs[i]) write_nodes(node->inputs[i], outfile);
 }
 
-void gen_verilog_headers(const char* design_name, LogicGenRet* conv_res) {
+uint8_t gen_verilog_headers(const char* design_name, LogicGenRet* conv_res) {
 	LOG_INFO("Generating verilog headers");
 	ftype outfile = b_fopen("header.v", FILE_DIR_WRITE);
+	if(outfile == FOPEN_BAD_RES) {
+		LOG_ERROR("Could not open header.v for writing");
+		return 1;
+	}
 	write_verilog_header(design_name, conv_res, &outfile, 1);
 	b_fclose(&outfile);
 	outfile = b_fopen("header.gl.v", FILE_DIR_WRITE);
+	if(outfile == FOPEN_BAD_RES) {
+		LOG_ERROR("Could not open header.gl.v for writing");
+		return 1;
+	}
 	write_verilog_header(design_name, conv_res, &outfile, 0);
 	b_fclose(&outfile);
+	return 0;
 }
 
-void copy_verilog_header(ftype* outfile, uint8_t which) {
-	ftype infile = b_fopen(which ? "header.v" : "header.gl.v", FILE_DIR_READ);
+uint8_t copy_verilog_header(ftype* outfile, uint8_t which) {
+	const char* fname = which ? "header.v" : "header.gl.v";
+	ftype infile = b_fopen(fname, FILE_DIR_READ);
+	if(infile == FOPEN_BAD_RES) {
+		LOG_ERROR("Could not open %s for reading", fname);
+		return 1;
+	}
 	uint8_t buff[32];
 	while(1) {
 		uint32_t read = b_fread(buff, 32, &infile);
@@ -167,13 +180,21 @@ void copy_verilog_header(ftype* outfile, uint8_t which) {
 		if(read != 32) break;
 	}
 	b_fclose(&infile);
+	return 0;
 }
 
-void debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
+uint8_t debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
 	LOG_INFO("Dumping to RTL Verilog");
 	//Debug: dump as verilog
 	ftype outfile = b_fopen("module.v", FILE_DIR_WRITE);
-	copy_verilog_header(&outfile, 1);
+	if(outfile == FOPEN_BAD_RES) {
+		LOG_ERROR("Could not open module.v for writing");
+		return 1;
+	}
+	if(copy_verilog_header(&outfile, 1)) {
+		b_fclose(&outfile);
+		return 1;
+	}
 	for(uint8_t j = 0; j < 2; j++) {
 		GroupedNode* iter = j == 0 ? conv_res->signals_list : conv_res->reg_signals_list;
 		while(iter) {
@@ -212,6 +233,7 @@ void debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
 	b_fwrite((uint8_t *)"end\n", 4, &outfile);
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
+	return 0;
 }
 
 void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
@@ -267,17 +289,25 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 	}
 }
 
-void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs) {
+uint8_t debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs) {
 	LOG_INFO("Dumping to GL Verilog");
 	//Debug: dump techmapped GL as Verilog
 	ftype outfile = b_fopen("module.gl.v", FILE_DIR_WRITE);
-	copy_verilog_header(&outfile, 0);
+	if(outfile == FOPEN_BAD_RES) {
+		LOG_ERROR("Could not open module.gl.v for writing");
+		return 1;
+	}
+	if(copy_verilog_header(&outfile, 0)) {
+		b_fclose(&outfile);
+		return 1;
+	}
 	while(circuit_outputs) {
 		write_cells(scl, circuit_outputs->value, &outfile);
 		circuit_outputs = circuit_outputs->next_node;
 	}
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
+	return 0;
 }
 #endif
 
@@ -379,10 +409,11 @@ void print_cell_statistics(StandardCell* cell, IntHashMap* cell_counts) {
 	}
 }
 
-void shdl_begin(char* infile, char* design_name) {
+uint8_t shdl_begin(char* infile, char* design_name) {
 	//verbose_logging = 0;
 	LOG_INFO("SHDL Start");
 	LOG_INFO("Design Entity \"%s\" from file \"%s\"", design_name, infile);
+	uint8_t ret = 1;
 	uint32_t last_line;
 	Node* pgm_comb;
 	Node* pgm_seq;
@@ -393,26 +424,36 @@ void shdl_begin(char* infile, char* design_name) {
 		log_error_line_start();
 		t_prerror(res);
 		log_line_end();
-		return;
+		return 1;
 	}
 	if(cn1 == NULL || cn2 == NULL) {
 		LOG_ERROR("Missing clock signal(s)");
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	LogicGenRet* conv_res = NULL;
 	res = logic_node_from_ast(pgm_comb, pgm_seq, &conv_res);
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	lg_nand_transform(conv_res->signals_list, 0);
 	lg_nand_transform(conv_res->reg_signals_list, 1);
 	remove_all_dangling_nodes(conv_res->signals_list);
 #ifdef VERILOG_DUMPS
-	gen_verilog_headers(design_name, conv_res);
-	debug_dump_verilog(design_name, conv_res);
+	res = gen_verilog_headers(design_name, conv_res);
+	if(res) {
+		lg_free_ret(conv_res);
+		free_pgms(pgm_comb, pgm_seq);
+		return 1;
+	}
+	res = debug_dump_verilog(design_name, conv_res);
+	if(res) {
+		lg_free_ret(conv_res);
+		free_pgms(pgm_comb, pgm_seq);
+		return 1;
+	}
 #endif
 
 	dynmem_stat();
@@ -422,7 +463,7 @@ void shdl_begin(char* infile, char* design_name) {
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 
 	LogicNode* clock_1_node = NULL;
@@ -462,8 +503,8 @@ void shdl_begin(char* infile, char* design_name) {
 		LogicNode l = conv_res->reg_output_nodes[i];
 		l.mapping->cell_inputs[1] = clock_1_node->mapping;
 		l.mapping->cell_inputs[2] = clock_2_node->mapping;
-		clock_1_node->mapping->num_outputs++;
-		clock_2_node->mapping->num_outputs++;
+		if(l.mapping->cell_inputs[0] != clock_1_node->mapping) clock_1_node->mapping->num_outputs++;
+		if(l.mapping->cell_inputs[0] != clock_2_node->mapping && clock_1_node->mapping != clock_2_node->mapping) clock_2_node->mapping->num_outputs++;
 	}
 	LOG_INFO("Link pass");
 	res = allocate_all_outputs(conv_res->signals_list);
@@ -494,7 +535,8 @@ void shdl_begin(char* infile, char* design_name) {
 						}
 					}
 					if(found == NULL) {
-
+						LOG_ERROR("Missing register output node for \"%s\" bit %u", iter->signal_name ? iter->signal_name : "(null)", j);
+						goto late_err_ret;
 					}
 					CellMapping* m = iter->nodes[j]->mapping;
 					found->mapping->num_outputs = m->num_outputs;
@@ -505,7 +547,6 @@ void shdl_begin(char* infile, char* design_name) {
 						for(k = 0; k < CELL_MAX_INPUTS; k++) {
 							if(m2->cell_inputs[k] == m) {
 								m2->cell_inputs[k] = found->mapping;
-								break;
 							}
 						}
 					}
@@ -555,7 +596,6 @@ void shdl_begin(char* infile, char* design_name) {
 				CellMapping* input_dest = input->cell_outputs[j];
 				for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) if(input_dest->cell_inputs[i] == input) {
 					input_dest->cell_inputs[i] = buffer;
-					break;
 				}
 			}
 			input->cell_outputs = (CellMapping**)malloc_c(sizeof(CellMapping*));
@@ -628,31 +668,35 @@ void shdl_begin(char* infile, char* design_name) {
 		map_free(&cell_counts);
 		LOG_INFO(" ");
 	}
-#ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
-#endif
-
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
+	CellMapping* placements = NULL;
+#ifdef VERILOG_DUMPS
+	res = debug_dump_gl(scl, design_name, circuit_outputs);
+	if(res) {
+		goto flow_err_ret;
+	}
+#endif
 	res = pdn_gen(scl, core_area, pdn_margin, pdn_spacing, pdn_width, &pdn);
 	if(res) {
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	CellMapping* clock_mappings[2];
 	clock_mappings[0] = clock_1_mapping;
 	clock_mappings[1] = clock_2_mapping;
-	CellMapping* placements = NULL;
 
 	dynmem_stat();
 	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
-		t_free_scl(scl);
-		return;
+		placements = NULL;
+		goto flow_err_ret;
 	}
 #ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
+	res = debug_dump_gl(scl, design_name, circuit_outputs);
+	if(res) {
+		goto flow_err_ret;
+	}
 #endif
 	dynmem_stat();
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, ugly_routing, &pdn);
@@ -676,12 +720,13 @@ void shdl_begin(char* infile, char* design_name) {
 	}
 	dynmem_stat();
 	LOG_INFO("Flow complete");
+	ret = 0;
 	goto flow_err_ret;
 late_err_ret:
 	lg_free_ret(conv_res);
 	free_pgms(pgm_comb, pgm_seq);
 	t_free_scl(scl);
-	return;
+	return ret;
 flow_err_ret:
 	b_flush();
 	CellMapping* iter_m = placements;
@@ -697,5 +742,5 @@ flow_err_ret:
 	}
 	if(pdn.stripes) free_c(pdn.stripes);
 	t_free_scl(scl);
-	return;
+	return ret;
 }
