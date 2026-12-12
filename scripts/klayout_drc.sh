@@ -36,8 +36,8 @@ rm -f drc/design_trtl.gds drc/klayout-*.lyrdb drc/klayout-*.log drc/klayout-summ
 run_deck() {
     local name=$1 decks=$2 gds=${3:-drc/design_trtl.gds} top=${4:-design_trtl}
     "$KLAYOUT" -b -r "$DECK" \
-        -rd input="$gds" -rd topcell="$top" \
-        -rd report="drc/klayout-$name.lyrdb" -rd variant=D \
+        -rd input="$PWD/$gds" -rd topcell="$top" \
+        -rd report="$PWD/drc/klayout-$name.lyrdb" -rd variant=D \
         -rd decks="$decks" -rd run_mode=deep -rd threads="$THREADS" \
         > "drc/klayout-$name.log" 2>&1 || echo "klayout $name exited $?" >> "drc/klayout-$name.log"
 }
