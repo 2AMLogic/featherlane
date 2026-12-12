@@ -327,7 +327,7 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 	}
 }
 
-uint8_t debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs) {
+uint8_t debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs, CellMapping* placements) {
 	LOG_INFO("Dumping to GL Verilog");
 	//Debug: dump techmapped GL as Verilog
 	ftype outfile = b_fopen("module.gl.v", FILE_DIR_WRITE);
@@ -339,15 +339,34 @@ uint8_t debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_o
 		b_fclose(&outfile);
 		return 1;
 	}
-	NetlistEntry* iter = circuit_outputs;
+	//Clear tags left by a previous dump, so each call starts fresh
+	CellMapping* iter = placements;
 	while(iter) {
-		write_cell_wires(scl, iter->value, &outfile);
+		if(iter->tag == 0x69696968 || iter->tag == 0x69696969) iter->tag = 0;
+		iter = iter->next_node;
+	}
+	//Declare wires first, over the same roots write_cells will walk
+	NetlistEntry* out_iter = circuit_outputs;
+	while(out_iter) {
+		write_cell_wires(scl, out_iter->value, &outfile);
+		out_iter = out_iter->next_node;
+	}
+	iter = placements;
+	while(iter) {
+		if(!t_is_cell_connectionless(scl, iter->cell)) write_cell_wires(scl, iter, &outfile);
 		iter = iter->next_node;
 	}
 	b_fwrite((uint8_t *)"\n", 1, &outfile);
 	while(circuit_outputs) {
 		write_cells(scl, circuit_outputs->value, &outfile);
 		circuit_outputs = circuit_outputs->next_node;
+	}
+	iter = placements;
+	while(iter) {
+		if(!t_is_cell_connectionless(scl, iter->cell)) {
+			write_cells(scl, iter, &outfile);
+		}
+		iter = iter->next_node;
 	}
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
@@ -717,7 +736,7 @@ uint8_t shdl_begin(char* infile, char* design_name) {
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
 	CellMapping* placements = NULL;
 #ifdef VERILOG_DUMPS
-	res = debug_dump_gl(scl, design_name, circuit_outputs);
+	res = debug_dump_gl(scl, design_name, circuit_outputs, placements);
 	if(res) {
 		goto flow_err_ret;
 	}
@@ -737,7 +756,7 @@ uint8_t shdl_begin(char* infile, char* design_name) {
 		goto flow_err_ret;
 	}
 #ifdef VERILOG_DUMPS
-	res = debug_dump_gl(scl, design_name, circuit_outputs);
+	res = debug_dump_gl(scl, design_name, circuit_outputs, placements);
 	if(res) {
 		goto flow_err_ret;
 	}

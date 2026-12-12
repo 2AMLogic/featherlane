@@ -116,3 +116,6 @@ Bench/MCPU32/TestHarness/Bench/obj_dir/
 drc/
 config.h.drc-orig
 config.h.tmp
+/sim/
+config.h.sim-orig
+design_lvs.mag
