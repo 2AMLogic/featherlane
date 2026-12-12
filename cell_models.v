@@ -13,9 +13,15 @@ module fl_gf180mcu_as_sc_mcu7t3v3__dfxtpd_2(
 //assign Q = PHI2 ? internal_state_out : output_state;
 //always @(negedge PHI2) output_state <= internal_state_out;
 
-reg output_state = $random();
+reg output_state;
 assign Q = output_state;
-reg internal_state = $random();
+reg internal_state;
+`ifndef SYNTHESIS
+initial begin
+	output_state = $random;
+	internal_state = $random;
+end
+`endif
 always @(negedge PHI1) internal_state <= D;
 always @(posedge PHI2) output_state <= internal_state;
 
