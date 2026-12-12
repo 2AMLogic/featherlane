@@ -876,12 +876,12 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     iter = placements;
 
     RowBufferHead** row_buffers = (RowBufferHead**)malloc_c(sizeof(RowBufferHead*) * (core_area.height + 1));
+    if(row_buffers) memset_c((char*)row_buffers, 0, sizeof(RowBufferHead*) * (core_area.height + 1));
     RowBufferEntry** row_buffer_temps = (RowBufferEntry**)malloc_c(sizeof(RowBufferEntry*) * core_area.height);
     if(row_buffers == NULL || row_buffer_temps == NULL) {
         LOG_ERROR("Placer out of memory allocating row buffers");
         goto place_free_ret;
     }
-    memset_c((char*)row_buffers, 0, sizeof(RowBufferHead*) * (core_area.height + 1));
     for(uint32_t i = 0; i < (core_area.height + 1); i++) {
         row_buffers[i] = (RowBufferHead*)malloc_c(sizeof(RowBufferHead));
         memset_c((char*)(row_buffers[i]), 0, sizeof(RowBufferHead));
@@ -946,6 +946,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
         iter = iter->next_node;
     }
     free_c(row_buffer_temps);
+    row_buffer_temps = NULL;
     uint32_t total_wirelength = p_update_all_wirelengths(placements);
     p_visualize_placement(core_area, scl, placements, 0);
 
@@ -1485,8 +1486,11 @@ place_free_ret:
         free_c(placements);
         placements = temp;
     }
+    *f_placements = NULL;
+    if(row_buffer_temps) free_c(row_buffer_temps);
     if(row_buffers) {
         for(uint32_t i = 0; i < core_area.height; i++) {
+            if(row_buffers[i] == NULL) continue;
             RowBufferEntry* temp1 = row_buffers[i]->next_node;
             if(temp1 == NULL) continue;
             while(temp1) {
