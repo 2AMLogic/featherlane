@@ -45,18 +45,20 @@ void write_verilog_header(const char* module_name, LogicGenRet* conv_res, ftype*
 	b_fwrite((uint8_t *)"(\n", 2, outfile);
 	GroupedNode* iter = conv_res->signals_list->next_node;
 	char str_buff[128];
+	uint8_t first = 1;
 	while(iter) {
 		if((iter->is_input || iter->nodes[0]->type == LOGIC_OUTPUT) && !iter->is_reg) {
+			if(!first) b_fwrite((uint8_t *)",\n", 2, outfile);
+			first = 0;
 			if(iter->is_input) b_fwrite((uint8_t *)"\tinput ", 7, outfile);
 			else b_fwrite((uint8_t *)"\toutput ", 8, outfile);
 			if(iter->num_bits != 1) sprintf(str_buff, "[%u:0] %s", iter->num_bits - 1, iter->signal_name);
 			else sprintf(str_buff, "%s", iter->signal_name);
 			b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
-			if(iter->next_node) b_fwrite((uint8_t *)",", 1, outfile);
-			b_fwrite((uint8_t *)"\n", 1, outfile);
 		}
 		iter = iter->next_node;
 	}
+	if(!first) b_fwrite((uint8_t *)"\n", 1, outfile);
 	b_fwrite((uint8_t *)");\n\n", 4, outfile);
 	if(regs) {
 		iter = conv_res->reg_signals_list->next_node;
@@ -76,9 +78,9 @@ void write_node_name(LogicNode* node, ftype* outfile, char* str_buff) {
 	b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 }
 
-void write_nodes(LogicNode* node, ftype* outfile) {
-	if(node->tag == 0x69) return;
-	node->tag = 0x69;
+void write_node_wires(LogicNode* node, ftype* outfile) {
+	if(node->tag == 0x6968) return;
+	node->tag = 0x6968;
 	char str_buff[96];
 	if(node->type == LOGIC_NOT || node->type == LOGIC_BUFF ||
 		node->type == LOGIC_OR || node->type == LOGIC_NAND || node->type == LOGIC_XOR || node->type == LOGIC_AND
@@ -86,6 +88,22 @@ void write_nodes(LogicNode* node, ftype* outfile) {
 		|| node->type == LOGIC_MUX
 		|| node->type == LOGIC_INPUT) {
 		b_fwrite((uint8_t *)"wire ", 5, outfile);
+		write_node_name(node, outfile, str_buff);
+		b_fwrite((uint8_t *)";\n", 2, outfile);
+	}
+	for(uint8_t i = 0; i < 3; i++) if(node->inputs[i]) write_node_wires(node->inputs[i], outfile);
+}
+
+void write_nodes(LogicNode* node, ftype* outfile) {
+	if(node->tag == 0x6969) return;
+	node->tag = 0x6969;
+	char str_buff[96];
+	if(node->type == LOGIC_NOT || node->type == LOGIC_BUFF ||
+		node->type == LOGIC_OR || node->type == LOGIC_NAND || node->type == LOGIC_XOR || node->type == LOGIC_AND
+		|| node->type == LOGIC_CONST
+		|| node->type == LOGIC_MUX
+		|| node->type == LOGIC_INPUT) {
+		b_fwrite((uint8_t *)"assign ", 7, outfile);
 		write_node_name(node, outfile, str_buff);
 		b_fwrite((uint8_t *)" = ", 3, outfile);
 	}
@@ -198,6 +216,14 @@ uint8_t debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
 	for(uint8_t j = 0; j < 2; j++) {
 		GroupedNode* iter = j == 0 ? conv_res->signals_list : conv_res->reg_signals_list;
 		while(iter) {
+			for(uint8_t i = 0; i < iter->num_bits; i++) write_node_wires(iter->nodes[i], &outfile);
+			iter = iter->next_node;
+		}
+	}
+	b_fwrite((uint8_t *)"\n", 1, &outfile);
+	for(uint8_t j = 0; j < 2; j++) {
+		GroupedNode* iter = j == 0 ? conv_res->signals_list : conv_res->reg_signals_list;
+		while(iter) {
 			for(uint8_t i = 0; i < iter->num_bits; i++) write_nodes(iter->nodes[i], &outfile);
 			iter = iter->next_node;
 		}
@@ -236,13 +262,29 @@ uint8_t debug_dump_verilog(const char* design_name, LogicGenRet* conv_res) {
 	return 0;
 }
 
+void write_cell_wires(SCL* scl, CellMapping* mapping, ftype* outfile) {
+	if(mapping->tag == 0x69696968) return;
+	mapping->tag = 0x69696968;
+	char str_buff[64];
+	if(mapping->cell != scl->output_cell && mapping->cell != scl->diode_cell) {
+		sprintf(str_buff, "wire cell_output_%lx;\n", (uint64_t)mapping);
+		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
+	}
+	for(uint16_t i = 0; i < mapping->num_outputs; i++) {
+		if(mapping->cell_outputs[i]->cell == scl->diode_cell) write_cell_wires(scl, mapping->cell_outputs[i], outfile);
+	}
+	for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+		if(mapping->cell_inputs[i]) write_cell_wires(scl, mapping->cell_inputs[i], outfile);
+	}
+}
+
 void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 	//Debug: dump techmapped GL as Verilog
 	if(mapping->tag == 0x69696969) return; //We’ve been here before
 	mapping->tag = 0x69696969; //Mark as visited
 	char str_buff[64];
 	if(mapping->cell == scl->input_cell) {
-		sprintf(str_buff, "wire cell_output_%lx = ", (uint64_t)mapping);
+		sprintf(str_buff, "assign cell_output_%lx = ", (uint64_t)mapping);
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 		if(mapping->total_bits > 1) sprintf(str_buff, "%s[%u];\n", mapping->printable_name, mapping->bit_no);
 		else sprintf(str_buff, "%s;\n", mapping->printable_name);
@@ -256,10 +298,6 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile) {
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 	}else {
 		uint8_t is_diode = mapping->cell == scl->diode_cell;
-		if(!is_diode) {
-			sprintf(str_buff, "wire cell_output_%lx;\n", (uint64_t)mapping);
-			b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
-		}
 		sprintf(str_buff, "%s%u ", mapping->cell->name, mapping->cell->size_options[mapping->size_idx]);
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 		if(mapping->printable_name) {
@@ -301,11 +339,24 @@ uint8_t debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_o
 		b_fclose(&outfile);
 		return 1;
 	}
+	//Clear tags left by a previous dump, so each call starts fresh
 	CellMapping* iter = placements;
 	while(iter) {
-		if(iter->tag == 0x69696969) iter->tag = 0;
+		if(iter->tag == 0x69696968 || iter->tag == 0x69696969) iter->tag = 0;
 		iter = iter->next_node;
 	}
+	//Declare wires first, over the same roots write_cells will walk
+	NetlistEntry* out_iter = circuit_outputs;
+	while(out_iter) {
+		write_cell_wires(scl, out_iter->value, &outfile);
+		out_iter = out_iter->next_node;
+	}
+	iter = placements;
+	while(iter) {
+		if(!t_is_cell_connectionless(scl, iter->cell)) write_cell_wires(scl, iter, &outfile);
+		iter = iter->next_node;
+	}
+	b_fwrite((uint8_t *)"\n", 1, &outfile);
 	while(circuit_outputs) {
 		write_cells(scl, circuit_outputs->value, &outfile);
 		circuit_outputs = circuit_outputs->next_node;
