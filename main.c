@@ -494,7 +494,8 @@ uint8_t shdl_begin(char* infile, char* design_name) {
 						}
 					}
 					if(found == NULL) {
-
+						LOG_ERROR("Missing register output node for \"%s\" bit %u", iter->signal_name ? iter->signal_name : "(null)", j);
+						goto late_err_ret;
 					}
 					CellMapping* m = iter->nodes[j]->mapping;
 					found->mapping->num_outputs = m->num_outputs;
