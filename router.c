@@ -776,6 +776,10 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 for(uint8_t k = 0; k < stripe.width; k++) for(uint8_t l = 0; l < num_layers - 1; l++) r_set_grid_cell(layers + l, stripe.x + k, j, DIR_SPCL, OBS_VIA);
             }
         }
+        //The stack on the topmost rail sits on the edge of the grid and overlaps the last row of tracks
+        if(((routing_area.height / scl->cell_height) & 1) == 0 && stripe.type == TYPE_GND) {
+            for(uint8_t k = 0; k < stripe.width; k++) for(uint8_t l = 0; l < num_layers - 1; l++) r_set_grid_cell(layers + l, stripe.x + k, routing_area.height - 1, DIR_SPCL, OBS_NORMAL);
+        }
     }
     
     r_visualize_routing(routing_area, scl, placements, 1000, num_layers, pdn);
