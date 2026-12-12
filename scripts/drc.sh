@@ -3,18 +3,31 @@
 # Build fl, run one sample through the full flow, and run Magic DRC on the
 # result against the gf180mcuD tech. Run it from the repository root.
 #
-#   scripts/drc.sh [SAMPLE]          (default samples/mcpu32.txt)
+#   scripts/drc.sh [DESIGN|SAMPLE]   (default mcpu32)
+#
+# DESIGN is one of the designs config.h carries settings for (mcpu32, vga3,
+# rv32i): scripts/design-config.sh switches config.h to its core area and
+# placement seed, and the edit is undone on exit. A SAMPLE path runs with
+# config.h as it is.
 #
 # Needs gcc, make, Magic and a gf180mcuD PDK. PDK_ROOT defaults to /opt/pdk
-# and MAGIC to the magic on PATH (or /opt/eda/magic/bin/magic). The core area
-# and the router settings are compiled in from config.h, so a sample other
-# than the one config.h is set up for needs a config.h edit first.
+# and MAGIC to the magic on PATH (or /opt/eda/magic/bin/magic).
 #
 # Writes drc/: build.log, flow.log, flow-status.txt and summary.txt (the
 # total DRC count, then a count per rule).
 set -euo pipefail
 
-SAMPLE="${1:-samples/mcpu32.txt}"
+ARG="${1:-mcpu32}"
+[ -f config.h ] && [ -d mag ] || { echo "run from the repository root" >&2; exit 2; }
+case "$ARG" in
+    mcpu32|vga3|rv32i)
+        [ ! -e config.h.drc-orig ] || { echo "config.h.drc-orig exists from an interrupted run; restore it first" >&2; exit 2; }
+        cp config.h config.h.drc-orig
+        trap 'mv -f config.h.drc-orig config.h' EXIT
+        SAMPLE="$(scripts/design-config.sh "$ARG")"
+        ;;
+    *) SAMPLE="$ARG" ;;
+esac
 PDK_ROOT="${PDK_ROOT:-/opt/pdk}"
 find_magicrc() {
     find "$@" -name gf180mcuD.magicrc -path '*libs.tech/magic*' 2>/dev/null | head -1 || true
@@ -35,9 +48,13 @@ echo "magic $MAGIC $("$MAGIC" --version 2>/dev/null | head -1 || true)"
 [ -x "$MAGIC" ] || { echo "no magic at $MAGIC; /opt holds:" >&2; ls /opt /opt/eda >&2 2>/dev/null || true; exit 2; }
 
 mkdir -p drc
-rm -f drc/summary.txt drc/flow-status.txt
+# design_trtl.mag too: a failed flow can leave no layout, and a stale one from
+# an earlier design would be checked and reported under this design's name.
+rm -f drc/summary.txt drc/flow-status.txt design_trtl.mag
 
-# Build without -DVISUALIZE so libpng is not needed.
+# Build without -DVISUALIZE so libpng is not needed. fl is built for the
+# switched design and the Makefile has no header dependencies, so run
+# make clean before building by hand afterwards.
 make clean >/dev/null
 make CCFLAGS="-O2 -g -DVERILOG_DUMPS -DSTD_MALLOC" LDFLAGS="-lm" > drc/build.log 2>&1
 
@@ -48,6 +65,7 @@ set +e
 FLOW_RC=$?
 set -e
 {
+    echo "design $ARG"
     echo "sample $SAMPLE"
     echo "flow_exit $FLOW_RC"
     echo "flow_complete $(grep -c "Flow complete" drc/flow.log || true)"
@@ -55,7 +73,7 @@ set -e
     grep -o "All input pins routed" drc/flow.log || true
 } > drc/flow-status.txt
 cat drc/flow-status.txt
-if [ "$FLOW_RC" -ne 0 ] || [ ! -f design_trtl.mag ]; then
+if [ "$FLOW_RC" -ne 0 ] || ! grep -q "Flow complete" drc/flow.log || [ ! -f design_trtl.mag ]; then
     echo "flow failed; no layout to check" >&2
     tail -20 drc/flow.log >&2
     exit 1
