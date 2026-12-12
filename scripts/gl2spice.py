@@ -3,7 +3,7 @@
 
     scripts/gl2spice.py module.gl.v layout.spice out.spice
 
-module.gl.v has no power pins, and its cells have no SPICE models in this
+module.gl.v may have no power pins, and its cells have no SPICE models in this
 repository. Each cell's port order, and its body, are taken from the
 hierarchical extraction of the layout (layout.spice, from scripts/lvs.tcl),
 and every power or well port is tied to the top-level VDD or VSS. The cell
@@ -119,6 +119,8 @@ def main():
         sys.exit(__doc__)
     gl, layout, out = sys.argv[1:]
     module, ports, aliases, insts = read_gl(gl)
+    # Newer fl versions list VDD and VSS as ports; they are added below.
+    ports = [p for p in ports if p not in ("VDD", "VSS")]
     subckts = read_subckts(layout)
     nets = Nets(ports + ["VDD", "VSS"])
     for a, b in aliases:
