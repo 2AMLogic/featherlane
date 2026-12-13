@@ -277,7 +277,7 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) 
 	}
 }
 
-void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs) {
+void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs, CellMapping* placements) {
 	LOG_INFO("Dumping to GL Verilog");
 	//Debug: dump techmapped GL as Verilog
 	ftype outfile = b_fopen("module.gl.v", FILE_DIR_WRITE);
@@ -285,6 +285,11 @@ void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outp
 	while(circuit_outputs) {
 		write_cells(scl, circuit_outputs->value, &outfile, 1);
 		circuit_outputs = circuit_outputs->next_node;
+	}
+	//Cells that don't lead to any output are still in the layout, so list them too
+	while(placements) {
+		if(!t_is_cell_connectionless(scl, placements->cell)) write_cells(scl, placements, &outfile, 1);
+		placements = placements->next_node;
 	}
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
@@ -639,7 +644,7 @@ void shdl_begin(char* infile, char* design_name) {
 		LOG_INFO(" ");
 	}
 #ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
+	debug_dump_gl(scl, design_name, circuit_outputs, NULL);
 #endif
 
 	char fn_buff[64];
@@ -662,7 +667,7 @@ void shdl_begin(char* infile, char* design_name) {
 		return;
 	}
 #ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
+	debug_dump_gl(scl, design_name, circuit_outputs, placements);
 #endif
 	dynmem_stat();
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, ugly_routing, &pdn);
