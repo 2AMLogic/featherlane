@@ -372,6 +372,7 @@ void r_visualize_routing(Rect routing_area, SCL* scl, CellMapping* placements, u
             if(p.x == 0 && p.y == 0) continue;
             x = (p.x + iter->x) * 3 + 1;
             y = (p.y + iter->y) * 3 + 1;
+            if(x >= img_width || y >= img_height) continue;
             row_pointers[img_height - y - 1][x*3] = 32;
             row_pointers[img_height - y - 1][x*3+1] = 255;
             row_pointers[img_height - y - 1][x*3+2] = 32;
@@ -530,7 +531,6 @@ uint16_t r_try_expand(RoutingGrid* layers, uint8_t num_layers, uint8_t direction
     if(cell.direction == DIR_SPCL) {
         for(uint16_t i = 0; i < num_targets; i++) {
             if(target_list[i].x == x && target_list[i].y == y && !target_list[i].reached && layer == 0) {
-                target_list[i].reached = 1;
                 return 2 + i; //Reached a target
             }
         }
@@ -758,6 +758,9 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 for(uint8_t k = 0; k < stripe.width; k++) for(uint8_t l = 0; l < num_layers - 1; l++) r_set_grid_cell(layers + l, stripe.x + k, j, DIR_SPCL, OBS_VIA);
             }
         }
+        if(stripe.type == TYPE_GND && ((routing_area.height / scl->cell_height) & 1) == 0) {
+            for(uint8_t k = 0; k < stripe.width; k++) for(uint8_t l = 0; l < num_layers - 1; l++) r_set_grid_cell(layers + l, stripe.x + k, routing_area.height - 1, DIR_SPCL, OBS_VIA);
+        }
     }
     
     r_visualize_routing(routing_area, scl, placements, 1000, num_layers, pdn);
@@ -790,6 +793,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 for(in_idx = 0; in_idx < CELL_MAX_INPUTS; in_idx++) if(target_mapping->cell_inputs[in_idx] == iter) break;
                 if(in_idx == CELL_MAX_INPUTS) {
                     LOG_ERROR("%s", cell->name);
+                    free_c(target_list);
                     goto route_dealloc_ret;
                 }
                 Point input_loc = r_effective_input_loc(target_mapping, scl, in_idx);
@@ -823,6 +827,8 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
             //LOG_DEBUG("Net has a fanout of %u", iter->num_outputs);
             //uint8_t route_counter = 0;
             uint8_t trying_harder = !fast_and_ugly;
+            uint8_t seed_hit_idx = 0xFF;
+            uint8_t seed_hit_dir = 0;
             while(1) {
                 //LOG_DEBUG("Route next (%u/%u)", route_counter, iter->num_outputs);
                 //uint64_t start_time = b_time();
@@ -831,7 +837,11 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                 //Expand
                 uint16_t target_idx = 0xFFFF;
                 uint8_t run_dir = 0;
-                while(1) {
+                if(seed_hit_idx != 0xFF) {
+                    target_idx = seed_hit_idx;
+                    run_dir = seed_hit_dir;
+                    seed_hit_idx = 0xFF;
+                }else while(1) {
                     if(wavefront_size == 0/* || b_time() - start_time > 60*/) {
                         if(trying_harder) {
                             LOG_ERROR("Unable to find connection");
@@ -968,6 +978,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                 }
 
+                target_list[target_idx].reached = 1;
                 RoutingTarget target_m = target_list[target_idx];
                 Routing* r = (Routing*)malloc_c(sizeof(Routing));
                 if(r == NULL) {
@@ -1073,7 +1084,7 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                                 goto route_early_malloc_ret;
                             }
                             cell = r_get_grid_cell(layers + run_layer - 1, run_x, run_y);
-                            if(cell.direction != DIR_SPCL || (cell.cost & ~3) != OBS_PIN) r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
+                            if(cell.direction != DIR_SPCL || cell.cost != OBS_PIN) r_set_grid_cell(layers + run_layer - 1, run_x, run_y, DIR_SPCL, OBS_SOURCE_VIA);
                         }
                     }
                 }
@@ -1102,12 +1113,13 @@ uint8_t route(CellMapping* placements, SCL* scl, Rect core_area, uint8_t num_lay
                     }
                     cost_t cost = r_closest_targ_distance(target_list, iter->num_outputs, fake_source.x, fake_source.y, NULL);
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        if(r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty) >= 2) {
+                        uint8_t ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        if(ret >= 2) {
                             LOG_WARNING("IT ACTUALLY HAPPENED (1)");
                         }
                     }
                     if(r_try_expand(layers, num_layers, DIR_UP, fake_source, cost + 1, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty) >= 2) {
-                        LOG_WARNING("IT ACTUALLY HAPPENED (2)");
+                        LOG_WARNING("Wait, this shouldn't be possible!"); //Pins are on the lowest layer, so why did we reach one by going up?
                     }
                 }
 retry_route:
@@ -1130,8 +1142,14 @@ retry_route:
                                 fake_source.x = k;
                                 fake_source.y = j;
                                 for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                                    if(r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty) >= 2) {
-                                        LOG_WARNING("IT ACTUALLY HAPPENED (3)");
+                                    uint8_t ret = r_try_expand(layers, num_layers, i2, fake_source, cost, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                                    if(ret >= 2) {
+                                        seed_hit_idx = ret - 2;
+                                        seed_hit_dir = r_inv_direction(i2);
+                                        //Well, we're done here already!
+                                        j = layer->height;
+                                        i = num_layers;
+                                        break;
                                     }
                                 }
                             }
@@ -1146,8 +1164,11 @@ retry_route:
                 }
                 if(!trying_harder && closest_dist != 0xFFFFFFFF) {
                     for(uint8_t i2 = DIR_NORTH; i2 <= DIR_WEST; i2++) {
-                        if(r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty) >= 2) {
-                            LOG_WARNING("IT ACTUALLY HAPPENED (4)");
+                        uint8_t ret = r_try_expand(layers, num_layers, i2, closest_pos, closest_dist, target_list, iter->num_outputs, wavefront, &wavefront_size, NULL, source_location, pin_penalty, against_target_penalty);
+                        if(ret >= 2) {
+                            seed_hit_idx = ret - 2;
+                            seed_hit_dir = r_inv_direction(i2);
+                            break;
                         }
                     }
                 }

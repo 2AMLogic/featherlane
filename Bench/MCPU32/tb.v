@@ -67,6 +67,10 @@ initial begin
 end
 
 design_trtl design_trtl(
+	.VDD(1'b1),
+	.VSS(1'b0),
+	.VPW(1'b0),
+	.VNW(1'b1),
 	.clk(clockgen == 1),
 	.clk_n(clockgen == 3),
 	.rst_n(rst_n),

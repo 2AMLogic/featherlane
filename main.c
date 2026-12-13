@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #endif
 
-void shdl_begin(char* infile, char* design_name);
+uint8_t shdl_begin(char* infile, char* design_name);
 
 int main(int argc, char **argv) {
 	log_reset_time();
@@ -35,8 +35,7 @@ int main(int argc, char **argv) {
 	system("mkdir renders/");
 #endif
 
-	shdl_begin(argv[1], "design_trtl");
-	return 0;
+	return shdl_begin(argv[1], "design_trtl");
 }
 
 #ifdef VERILOG_DUMPS
@@ -224,7 +223,7 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) 
 	mapping->tag = 0x69696969; //Mark as visited
 	char str_buff[64];
 	if(mapping->cell == scl->input_cell) {
-		sprintf(str_buff, "wire cell_output_%lx = ", (uint64_t)mapping);
+		sprintf(str_buff, "assign cell_output_%lx = ", (uint64_t)mapping);
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 		if(mapping->total_bits > 1) sprintf(str_buff, "%s[%u];\n", mapping->printable_name, mapping->bit_no);
 		else sprintf(str_buff, "%s;\n", mapping->printable_name);
@@ -237,11 +236,7 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) 
 		sprintf(str_buff, "cell_output_%lx;\n", (uint64_t)(mapping->cell_inputs[0]));
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 	}else {
-		uint8_t is_diode = mapping->cell == scl->diode_cell;
-		if(!is_diode) {
-			sprintf(str_buff, "wire cell_output_%lx;\n", (uint64_t)mapping);
-			b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
-		}
+		uint8_t no_output = t_is_cell_outputless(scl, mapping->cell);
 		sprintf(str_buff, "%s%u ", mapping->cell->name, mapping->cell->size_options[mapping->size_idx]);
 		b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
 		if(mapping->printable_name) {
@@ -252,17 +247,19 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) 
 			b_fwrite((uint8_t *)"\t.VDD(VDD),\n", 12, outfile);
 			b_fwrite((uint8_t *)"\t.VSS(VSS),\n", 12, outfile);
 			b_fwrite((uint8_t *)"\t.VNW(VDD),\n", 12, outfile);
-			b_fwrite((uint8_t *)"\t.VPW(VSS),\n", 12, outfile);
+			b_fwrite((uint8_t *)"\t.VPW(VSS)", 10, outfile);
+			if(t_is_cell_connectionless(scl, mapping->cell)) b_fwrite((uint8_t *)"\n", 1, outfile);
+			else b_fwrite((uint8_t *)",\n", 2, outfile);
 		}
 		for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
 			CellMapping* m = mapping->cell_inputs[i];
 			if(m == NULL) continue;
 			sprintf(str_buff, "\t.%s(cell_output_%lx)", t_get_cell_input_name(scl, mapping->cell, i), (uint64_t)m);
 			b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), outfile);
-			if(is_diode) b_fwrite((uint8_t *)"\n", 1, outfile);
+			if(no_output) b_fwrite((uint8_t *)"\n", 1, outfile);
 			else b_fwrite((uint8_t *)",\n", 2, outfile);
 		}
-		if(is_diode) {
+		if(no_output) {
 			b_fwrite((uint8_t *)");\n\n", 4, outfile);
 		}else {
 			sprintf(str_buff, "\t.%s(cell_output_%lx)\n);\n\n", t_get_cell_output_name(scl, mapping->cell), (uint64_t)mapping);
@@ -277,14 +274,25 @@ void write_cells(SCL* scl, CellMapping* mapping, ftype* outfile, uint8_t power) 
 	}
 }
 
-void debug_dump_gl(SCL* scl, const char* design_name, NetlistEntry* circuit_outputs) {
+void debug_dump_gl(SCL* scl, const char* design_name, CellMapping* placements) {
 	LOG_INFO("Dumping to GL Verilog");
+	char str_buff[64];
 	//Debug: dump techmapped GL as Verilog
 	ftype outfile = b_fopen("module.gl.v", FILE_DIR_WRITE);
 	copy_verilog_header(&outfile, 0);
-	while(circuit_outputs) {
-		write_cells(scl, circuit_outputs->value, &outfile, 1);
-		circuit_outputs = circuit_outputs->next_node;
+	CellMapping* iter = placements;
+	while(iter) {
+		iter->tag = 0;
+		if(!t_is_cell_outputless(scl, iter->cell)) {
+			sprintf(str_buff, "wire cell_output_%lx;\n", (uint64_t)iter);
+			b_fwrite((uint8_t *)str_buff, strlen_c(str_buff), &outfile);
+		}
+		iter = iter->next_node;
+	}
+	iter = placements;
+	while(iter) {
+		write_cells(scl, iter, &outfile, 1);
+		iter = iter->next_node;
 	}
 	b_fwrite((uint8_t *)"\nendmodule\n", 11, &outfile);
 	b_fclose(&outfile);
@@ -389,7 +397,8 @@ void print_cell_statistics(StandardCell* cell, IntHashMap* cell_counts) {
 	}
 }
 
-void shdl_begin(char* infile, char* design_name) {
+uint8_t shdl_begin(char* infile, char* design_name) {
+	uint8_t retval = 1;
 	//verbose_logging = 0;
 	LOG_INFO("SHDL Start");
 	LOG_INFO("Design Entity \"%s\" from file \"%s\"", design_name, infile);
@@ -403,19 +412,19 @@ void shdl_begin(char* infile, char* design_name) {
 		log_error_line_start();
 		t_prerror(res);
 		log_line_end();
-		return;
+		return 1;
 	}
 	if(cn1 == NULL || cn2 == NULL) {
 		LOG_ERROR("Missing clock signal(s)");
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	LogicGenRet* conv_res = NULL;
 	res = logic_node_from_ast(pgm_comb, pgm_seq, &conv_res);
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 	lg_nand_transform(conv_res->signals_list, 0);
 	lg_nand_transform(conv_res->reg_signals_list, 1);
@@ -432,7 +441,7 @@ void shdl_begin(char* infile, char* design_name) {
 	if(res) {
 		lg_free_ret(conv_res);
 		free_pgms(pgm_comb, pgm_seq);
-		return;
+		return 1;
 	}
 
 	LogicNode* clock_1_node = NULL;
@@ -504,7 +513,8 @@ void shdl_begin(char* infile, char* design_name) {
 						}
 					}
 					if(found == NULL) {
-
+						LOG_ERROR("Unused reg found - this should not be");
+						goto late_err_ret;
 					}
 					CellMapping* m = iter->nodes[j]->mapping;
 					found->mapping->num_outputs = m->num_outputs;
@@ -638,16 +648,12 @@ void shdl_begin(char* infile, char* design_name) {
 		map_free(&cell_counts);
 		LOG_INFO(" ");
 	}
-#ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
-#endif
 
 	char fn_buff[64];
 	uint32_t strl;
 	PDN pdn = {.num_stripes = 0, .stripes = NULL};
 	res = pdn_gen(scl, core_area, pdn_margin, pdn_spacing, pdn_width, &pdn);
 	if(res) {
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	CellMapping* clock_mappings[2];
@@ -658,17 +664,14 @@ void shdl_begin(char* infile, char* design_name) {
 	dynmem_stat();
 	res = place(scl, &pdn, core_area, resizer_threshold, fanout_weight, diode_threshold, aggressive_diode_insertion, tap_spacing, placer_effort_pct, placer_inv_temp_decay_rate, circuit_inputs, circuit_outputs, clock_mappings, 2, &placements, placer_seed);
 	if(res) {
-		t_free_scl(scl);
-		return;
+		goto flow_err_ret;
 	}
 #ifdef VERILOG_DUMPS
-	debug_dump_gl(scl, design_name, circuit_outputs);
+	debug_dump_gl(scl, design_name, placements);
 #endif
 	dynmem_stat();
 	res = route(placements, scl, core_area, opts.num_layers, against_dir_penalty, via_penalty, pin_penalty, against_target_penalty, min_via_spacing, ugly_routing, &pdn);
 	if(res) {
-		free_c(pdn.stripes);
-		t_free_scl(scl);
 		goto flow_err_ret;
 	}
 	memset_c(fn_buff, 0, 64);
@@ -690,12 +693,13 @@ void shdl_begin(char* infile, char* design_name) {
 	}
 	dynmem_stat();
 	LOG_INFO("Flow complete");
+	retval = 0;
 	goto flow_err_ret;
 late_err_ret:
 	lg_free_ret(conv_res);
 	free_pgms(pgm_comb, pgm_seq);
 	t_free_scl(scl);
-	return;
+	return 1;
 flow_err_ret:
 	CellMapping* iter_m = placements;
 	while(iter_m) {
@@ -710,5 +714,5 @@ flow_err_ret:
 	}
 	if(pdn.stripes) free_c(pdn.stripes);
 	t_free_scl(scl);
-	return;
+	return retval;
 }

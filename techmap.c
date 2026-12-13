@@ -900,3 +900,7 @@ const char* t_get_cell_output_name(SCL* scl, StandardCell* cell) {
 uint8_t t_is_cell_connectionless(SCL* scl, StandardCell* cell) {
     return cell == scl->tap_cell || cell == scl->fill_cell;
 }
+
+uint8_t t_is_cell_outputless(SCL* scl, StandardCell* cell) {
+    return t_is_cell_connectionless(scl, cell) || cell == scl->diode_cell || cell == scl->output_cell;
+}

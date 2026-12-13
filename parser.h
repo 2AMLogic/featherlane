@@ -8,6 +8,7 @@
 #define ILLEGAL_OP 4
 #define IO_ERROR 5
 #define BUFF_OVERFLOW 8
+#define FILE_NOT_FOUND 9
 
 typedef struct token_s {
 	struct token_s *next_token;

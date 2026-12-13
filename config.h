@@ -4,8 +4,8 @@
 //Note: some configuration is in cells.txt
 
 //Core are size (in standard cells grid units)
-//const Rect core_area = {.width = 2470, .height = 310, .x = 0, .y = 0}; //RV32I
-const Rect core_area = {.width = 850, .height = 110, .x = 0, .y = 0}; //MCPU32
+const Rect core_area = {.width = 2470, .height = 310, .x = 0, .y = 0}; //RV32I
+//const Rect core_area = {.width = 820, .height = 100, .x = 0, .y = 0}; //MCPU32
 //const Rect core_area = {.width = 600, .height = 70, .x = 0, .y = 0}; //VGA3
 
 //PDN Options
@@ -24,7 +24,8 @@ const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
 	//MCPU and VGA3 seed: 0x69141FB62169694UL
 	//RV: 3827929134583229389UL
-const uint64_t placer_seed = 0xFA23C4EF5A67AF94UL; //Seed for initial random placement
+	//MCPU also has ugly routing = 1
+const uint64_t placer_seed = 3867962134567226789UL; //Seed for initial random placement
 
 //Router options
 const cost_t against_dir_penalty = 35; //Cost penalty when routing against preferred direction
@@ -32,7 +33,7 @@ const cost_t against_target_penalty = 30; //Cost penalty when routing away from 
 const cost_t via_penalty = 18; //Cost penalty when a via is placed
 const cost_t pin_penalty = 200; //Cost panelty when a route passes close to a unrelated pin
 const uint8_t min_via_spacing = 1; //Minimum spacing between vias in routing grid units - a value of zero takes a lot longer to route, but may increase the possible routing density
-const uint8_t ugly_routing = 0;
+const uint8_t ugly_routing = 0; //Generates less direct, uglier looking traces, but runs a lot faster
 
 //Streamout options
 //All size and length values are in magic internal units for the specified magscale

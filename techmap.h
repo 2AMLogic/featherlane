@@ -89,5 +89,6 @@ uint8_t t_fanout_buffers(SCL* scl, CellMapping* m, LogicNode** clock_nodes, uint
 const char* t_get_cell_input_name(SCL* scl, StandardCell* cell, uint8_t in_no);
 const char* t_get_cell_output_name(SCL* scl, StandardCell* cell);
 uint8_t t_is_cell_connectionless(SCL* scl, StandardCell* cell);
+uint8_t t_is_cell_outputless(SCL* scl, StandardCell* cell);
 
 #endif

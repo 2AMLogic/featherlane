@@ -268,9 +268,10 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
     while(iter) {
         uint32_t w = iter->cell->widths[iter->size_idx] * opts.routing_width;
         uint8_t w2 = iter->cell->size_options[iter->size_idx];
+        uint8_t parity = (iter->y / scl->cell_height) & 1;
         if(iter->cell == scl->input_cell || iter->cell == scl->output_cell) {
             uint8_t size_idx_to_use = iter->size_idx;
-            if(size_idx_to_use == IO_DIR_NORTH && (iter->y & 1) != 0) size_idx_to_use = IO_DIR_SOUTH;
+            if(size_idx_to_use == IO_DIR_NORTH && parity) size_idx_to_use = IO_DIR_SOUTH;
             b_fwrite((const uint8_t *)magic_use, strlen_c(magic_use), &outfile);
             b_fwrite((const uint8_t *)io_dir_names[size_idx_to_use], strlen_c(io_dir_names[w2]), &outfile);
             b_fwrite((const uint8_t *)"  ", 2, &outfile);
@@ -303,7 +304,7 @@ uint8_t streamout(CellMapping* placements, SCL* scl, Rect core_area, PDN* pdn, S
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
         sprintf(strbuff, "%s%lu\n", magic_timestamp, b_time());
         b_fwrite((uint8_t *)strbuff, strlen_c(strbuff), &outfile);
-        int8_t flip = (iter->y & 1) ? -1 : 1;
+        int8_t flip = parity ? -1 : 1;
         uint32_t effective_ypos = iter->y * opts.routing_height;
         if(flip < 0) effective_ypos += cell_height_units;
         effective_ypos += offset_y;

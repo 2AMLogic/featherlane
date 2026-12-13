@@ -339,14 +339,8 @@ uint8_t p_make_cell_fit_right(uint32_t x_limit, CellMapping* mapping, RowBufferH
 
 uint8_t p_make_cell_fit_left(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row) {
     RowBufferEntry* to_fit = p_buffer_entry_by_mapping(row, mapping);
-    int32_t overlap;
-p_fit_l_retry:
-    overlap = p_check_overlap_exhaustive(to_fit->cell, row);
-    //Rare edge case which we’re going to handle by turning around and going the other direction
-    if(overlap < 0) return p_make_cell_fit_right(x_limit, to_fit->cell, row);
-    else if(overlap != 0 && to_fit->next_node) {
-        uint8_t ret = p_make_cell_fit_right(x_limit, to_fit->next_node->cell, row);
-        if(ret == 0) return ret;
+    if(to_fit->next_node && p_overlap_dist(to_fit->cell, to_fit->next_node->cell)) {
+        to_fit = to_fit->next_node;
     }
     while(1) {
         RowBufferEntry* prev = to_fit->prev_node;
@@ -354,8 +348,8 @@ p_fit_l_retry:
         uint8_t prev_width = prev->cell->cell->widths[prev->cell->size_idx];
         if(prev->cell->x > to_fit->cell->x) {
             //This happens sometimes
-            to_fit->cell->x = prev->cell->x + prev_width;
-            goto p_fit_l_retry; //Try again, including the initial check
+            prev->cell->x = to_fit->cell->x;
+            continue;
         }
         uint32_t diffx = to_fit->cell->x - prev->cell->x;
         if(diffx >= prev_width) return 1;
@@ -365,13 +359,13 @@ p_fit_l_retry:
         to_fit = prev;
         p_mark_dirty_after_move(prev->cell);
     }
-    return 0;
 }
 
 uint8_t p_make_cell_fit(uint32_t x_limit, CellMapping* mapping, RowBufferHead* row) {
     uint32_t free_left, free_right;
     p_free_space(x_limit, mapping, row, &free_left, &free_right);
-    if(free_left == 0 && free_right == 0) return 0;
+    uint8_t width = mapping->cell->widths[mapping->size_idx];
+    if(free_left < width && free_right < width) return 0;
     if(free_left > free_right) return p_make_cell_fit_left(x_limit, mapping, row);
     else return p_make_cell_fit_right(x_limit, mapping, row);
 }
@@ -690,7 +684,7 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
                 uint32_t random_idx_a_x = xoshiro256pp_next(xorshift_state) % row_buffers[random_idx_a_y]->cell_count;
                 uint32_t random_idx_b_y;
                 uint32_t random_idx_b_x;
-                uint8_t is_io = 0;
+                //uint8_t is_io = 0;
                 RowBufferEntry* random_a_entry = NULL;
                 RowBufferEntry* random_b_entry = NULL;
                 CellMapping* random_a = NULL;
@@ -708,7 +702,7 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
                         random_idx_b_x++;
                         random_b_entry = random_b_entry->next_node;
                     }
-                    is_io = 1;
+                    //is_io = 1;
                 }else {
                     if(random_a->force.y < 0) {
                         random_idx_b_y = xoshiro256pp_next(xorshift_state) % random_a->y;
@@ -732,20 +726,23 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
                 if(random_a == random_b) continue;
                 
                 p_swap_cells(placements, row_buffers, random_a_entry, random_b_entry);
+                CellMapping* temp = random_a;
+                random_a = random_b;
+                random_b = temp;
                 int32_t diff_a = p_check_overlap_neighboring(random_a_entry);
-                uint32_t orig_x_a = random_a->x;
+                /*uint32_t orig_x_a = random_a->x;
                 uint32_t orig_x_b = random_b->x;
                 int32_t new_x = (int32_t)random_a->x + diff_a;
                 if(!is_io && diff_a != 0 && new_x > 0 && new_x < x_limit) {
                     random_a->x = new_x;
                     diff_a = p_check_overlap_neighboring(random_a_entry);
-                }
+                }*/
                 int32_t diff_b = diff_a != 0 ? 0 : p_check_overlap_neighboring(random_b_entry);
-                new_x = (int32_t)random_b->x + diff_b;
+                /*new_x = (int32_t)random_b->x + diff_b;
                 if(!is_io && diff_a == 0 && diff_b != 0 && new_x > 0 && new_x < x_limit) {
                     random_b->x = new_x;
                     diff_b = p_check_overlap_neighboring(random_b_entry);
-                }
+                }*/
                 uint32_t old_wirelength = total_wirelength;
                 uint8_t accept = diff_a == 0 && diff_b == 0;
                 if(accept) {
@@ -766,8 +763,8 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
                         steps_since_last_swap_improvement = 0;
                     }
                 }else {
-                    random_a->x = orig_x_a;
-                    random_b->x = orig_x_b;
+                    //random_a->x = orig_x_a;
+                    //random_b->x = orig_x_b;
                     p_swap_cells(placements, row_buffers, random_a_entry, random_b_entry);
                     p_update_wirelength_of(random_a, &total_wirelength, 1, 1);
                     p_update_wirelength_of(random_b, &total_wirelength, 1, 1);
@@ -847,7 +844,35 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
     }
 }
 
+void p_sort_rows(Rect core_area, RowBufferHead** row_buffers) {
+    for(uint32_t i = 0; i < core_area.height; i++) {
+        RowBufferEntry* to_sort = row_buffers[i]->next_node;
+        RowBufferEntry* sort_iter = to_sort;
+        if(to_sort == NULL) continue;
+        uint32_t count = 0;
+        while(sort_iter) {
+            count++;
+            sort_iter = sort_iter->next_node;
+        }
+        if(count == 1) continue;
+        //Bubblesort is probably not the most optimal on a linked list...
+        for(uint32_t j = count - 1; j != 0; j--) {
+            sort_iter = to_sort;
+            for(uint32_t k = 0; k < j; k++) {
+                if(sort_iter->next_node->cell->x < sort_iter->cell->x) {
+                    //Swap - these only contain a single datapoint, so its faster to swap the data
+                    CellMapping* temp = sort_iter->cell;
+                    sort_iter->cell = sort_iter->next_node->cell;
+                    sort_iter->next_node->cell = temp;
+                }
+                sort_iter = sort_iter->next_node;
+            }
+        }
+    }
+}
+
 uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint32_t fanout_weight, uint32_t diode_cutoff, uint8_t aggressive_diode_insertion, uint32_t tap_spacing, uint16_t effort, uint8_t inv_temp_decay_rate, NetlistEntry* circuit_inputs, NetlistEntry* circuit_outputs, CellMapping** clocks, uint8_t num_clocks, CellMapping** f_placements, uint64_t seed) {
+    uint8_t ret_val;
     if(core_area.width < 50 || core_area.height < 50) {
         LOG_ERROR("Core area is too small");
         return 1;
@@ -890,6 +915,10 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     memset_c((char*)row_buffers, 0, sizeof(RowBufferHead*) * (core_area.height + 1));
     for(uint32_t i = 0; i < (core_area.height + 1); i++) {
         row_buffers[i] = (RowBufferHead*)malloc_c(sizeof(RowBufferHead));
+        if(row_buffers[i] == NULL) {
+            LOG_ERROR("Placer out of memory allocating row buffers");
+            goto place_free_ret;
+        }
         memset_c((char*)(row_buffers[i]), 0, sizeof(RowBufferHead));
     }
     memset_c((char*)row_buffer_temps, 0, sizeof(RowBufferEntry*) * core_area.height);
@@ -954,50 +983,17 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
     free_c(row_buffer_temps);
     uint32_t total_wirelength = p_update_all_wirelengths(placements);
     p_visualize_placement(core_area, scl, placements, 0);
-
-    //Sort rows
-    for(uint32_t i = 0; i < core_area.height; i++) {
-        RowBufferEntry* to_sort = row_buffers[i]->next_node;
-        RowBufferEntry* sort_iter = to_sort;
-        if(to_sort == NULL) continue;
-        uint32_t count = 0;
-        while(sort_iter) {
-            count++;
-            sort_iter = sort_iter->next_node;
-        }
-        if(count == 1) continue;
-        //Bubblesort is probably not the most optimal on a linked list...
-        for(uint32_t j = count - 1; j != 0; j--) {
-            sort_iter = to_sort;
-            for(uint32_t k = 0; k < j; k++) {
-                if(sort_iter->next_node->cell->x < sort_iter->cell->x) {
-                    //Swap - these only contain a single datapoint, so its faster to swap the data
-                    CellMapping* temp = sort_iter->cell;
-                    sort_iter->cell = sort_iter->next_node->cell;
-                    sort_iter->next_node->cell = temp;
-                }
-                sort_iter = sort_iter->next_node;
-            }
-        }
-    }
-    //From here on out, the row buffers must remain sorted
-
+    p_sort_rows(core_area, row_buffers);
     p_optimization_iterations(50000, placements, row_buffers, total_gates, io_cells, total_ios, x_limit, scl, core_area, &xorshift_state, effort, inv_temp_decay_rate);
     p_visualize_placement(core_area, scl, placements, 400);
-
+    p_sort_rows(core_area, row_buffers);
     uint8_t errors_found = 0;
     for(uint32_t i = 0; i < core_area.height; i++) {
         uint16_t cells_counted = 0;
         RowBufferEntry* row = row_buffers[i]->next_node;
         if(row) {
-            RowBufferEntry* prev = NULL;
             while(row) {
                 cells_counted++;
-                if(prev && prev->cell->x >= row->cell->x) {
-                    LOG_ERROR("Row buffer unsorted at row %u", i);
-                    errors_found = 1;
-                }
-                prev = row;
                 row = row->next_node;
             }
         }
@@ -1190,7 +1186,7 @@ restart_diode_loop:
                 signed_diff = (int32_t)output->x - (int32_t)placement_endx;
                 l = signed_diff < 0 ? -signed_diff : signed_diff;
                 l *= scl->cell_width;
-                signed_diff = (int32_t)output->y - (int32_t)iter->x;
+                signed_diff = (int32_t)output->y - (int32_t)iter->y;
                 l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_height;
                 //Force diodes on IO ports for proper LibreLane top-level integration later
                 if(do_all || l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
@@ -1363,6 +1359,24 @@ restart_diode_loop:
     }
     LOG_INFO("Inserted %u PDN spacers", spacer_count);
     p_visualize_placement(core_area, scl, placements, 701);
+    p_sort_rows(core_area, row_buffers);
+    LOG_INFO("Fixing overlaps");
+    uint32_t fixed = 0;
+    iter = placements;
+    while(iter) {
+        int32_t overlap = p_check_overlap_exhaustive(iter, row_buffers[iter->y]);
+        if(overlap != 0) {
+            uint8_t ret = p_make_cell_fit(x_limit, iter, row_buffers[iter->y]);
+            if(!ret) {
+                LOG_ERROR("Unable to fix overlap on row %u", iter->y);
+                goto place_free_ret;
+            }
+            fixed++;
+        }
+        iter = iter->next_node;
+    }
+    LOG_INFO("Fixed %u overlaps", fixed);
+    p_visualize_placement(core_area, scl, placements, 702);
 
     LOG_INFO("Fill insertion");
     CellMapping* p_tail = placements;
@@ -1445,32 +1459,32 @@ restart_diode_loop:
                 LOG_ERROR("An output of cell %s%u is not know by its target, %s%u", iter->cell->name, iter->cell->size_options[iter->size_idx], target_mapping_cell->name, target_mapping_cell->size_options[target_mapping->size_idx]);
                 sane = 0;
             }
-            for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
-                if(iter->cell_inputs[i] == NULL) continue;
-                CellMapping* target_mapping = iter->cell_inputs[i];
-                StandardCell* target_mapping_cell = target_mapping->cell;
-                CellMapping* iter2 = placements;
-                while(iter2 && iter2 != target_mapping) iter2 = iter2->next_node;
-                if(iter2 == NULL) {
-                    LOG_ERROR("An input of cell %s%u is not in the netlist (%s%u)", iter->cell->name, iter->cell->size_options[iter->size_idx], target_mapping_cell->name, target_mapping_cell->size_options[target_mapping->size_idx]);
-                    sane = 0;
-                }
-                uint32_t out_idx;
-                for(out_idx = 0; out_idx < target_mapping->num_outputs; out_idx++) if(target_mapping->cell_outputs[out_idx] == iter) break;
-                if(out_idx == target_mapping->num_outputs) {
-                    LOG_ERROR("An input of cell %s%u is not listed in its source’s (%s%u) output list", iter->cell->name, iter->cell->size_options[iter->size_idx], target_mapping_cell->name, target_mapping_cell->size_options[target_mapping->size_idx]);
-                    sane = 0;
-                }
+        }
+        for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+            if(iter->cell_inputs[i] == NULL) continue;
+            CellMapping* target_mapping = iter->cell_inputs[i];
+            StandardCell* target_mapping_cell = target_mapping->cell;
+            CellMapping* iter2 = placements;
+            while(iter2 && iter2 != target_mapping) iter2 = iter2->next_node;
+            if(iter2 == NULL) {
+                LOG_ERROR("An input of cell %s%u is not in the netlist (%s%u)", iter->cell->name, iter->cell->size_options[iter->size_idx], target_mapping_cell->name, target_mapping_cell->size_options[target_mapping->size_idx]);
+                sane = 0;
             }
-            for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
-                if(iter->cell_inputs[i] == NULL) continue;
-                CellMapping* target_mapping = iter->cell_inputs[i];
-                for(uint8_t j = 0; j < CELL_MAX_INPUTS; j++) {
-                    if(j == i) continue;
-                    if(iter->cell_inputs[j] == NULL) continue;
-                    if(iter->cell_inputs[j] == target_mapping) {
-                        LOG_ERROR("Two or more inputs of cell %s%u share the same source", iter->cell->name, iter->cell->size_options[iter->size_idx]);
-                    }
+            uint32_t out_idx;
+            for(out_idx = 0; out_idx < target_mapping->num_outputs; out_idx++) if(target_mapping->cell_outputs[out_idx] == iter) break;
+            if(out_idx == target_mapping->num_outputs) {
+                LOG_ERROR("An input of cell %s%u is not listed in its source’s (%s%u) output list", iter->cell->name, iter->cell->size_options[iter->size_idx], target_mapping_cell->name, target_mapping_cell->size_options[target_mapping->size_idx]);
+                sane = 0;
+            }
+        }
+        for(uint8_t i = 0; i < CELL_MAX_INPUTS; i++) {
+            if(iter->cell_inputs[i] == NULL) continue;
+            CellMapping* target_mapping = iter->cell_inputs[i];
+            for(uint8_t j = 0; j < CELL_MAX_INPUTS; j++) {
+                if(j == i) continue;
+                if(iter->cell_inputs[j] == NULL) continue;
+                if(iter->cell_inputs[j] == target_mapping) {
+                    LOG_ERROR("Two or more inputs of cell %s%u share the same source", iter->cell->name, iter->cell->size_options[iter->size_idx]);
                 }
             }
         }
@@ -1504,13 +1518,16 @@ restart_diode_loop:
         iter = iter->next_node;
     }
 
-    return 0;
+    ret_val = 0;
+    goto place_free_buffers_ret;
 place_free_ret:
+    ret_val = 1;
     while(placements) {
         CellMapping* temp = placements->next_node;
         free_c(placements);
         placements = temp;
     }
+place_free_buffers_ret:
     if(row_buffers) {
         for(uint32_t i = 0; i < core_area.height; i++) {
             RowBufferEntry* temp1 = row_buffers[i]->next_node;
@@ -1521,9 +1538,10 @@ place_free_ret:
                 temp1 = temp2;
             }
         }
+        for(uint32_t i = 0; i < core_area.height; i++) if(row_buffers[i]) free_c(row_buffers[i]);
         free_c(row_buffers);
     }
-    return 1;
+    return ret_val;
 place_fitter_error:
     LOG_ERROR("Could not fit more cells on row - try increasing available area");
     goto place_free_ret;

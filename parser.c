@@ -624,6 +624,7 @@ char t_token_buffer[128];
 
 uint8_t t_parse(char* infile, uint32_t* last_line, Node** res_combinatorial, Node** res_sequential, char** clock_name_1, char** clock_name_2) {
 	t_infp = b_fopen(infile, FILE_DIR_READ);
+	if(t_infp == NULL) return FILE_NOT_FOUND;
 	t_bpos = 9999;
 	*last_line = 1;
 	char c = ' ';
@@ -1165,6 +1166,9 @@ void t_prerror(int error) {
 			break;
 		case UNEXPECTED_EOF:
 			printf("Unexpected End Of File");
+			break;
+		case FILE_NOT_FOUND:
+			printf("File not found");
 			break;
 	}
 }
