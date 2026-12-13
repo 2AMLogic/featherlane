@@ -1189,7 +1189,7 @@ uint8_t place(SCL* scl, PDN* pdn, Rect core_area, uint32_t resizer_cutoff, uint3
                 int32_t signed_diff = (int32_t)output->x - (int32_t)placement_endx;
                 uint32_t l = signed_diff < 0 ? -signed_diff : signed_diff;
                 l *= scl->cell_width;
-                signed_diff = (int32_t)output->y - (int32_t)iter->x;
+                signed_diff = (int32_t)output->y - (int32_t)iter->y;
                 l += (signed_diff < 0 ? -signed_diff : signed_diff) * scl->cell_height;
                 //Force diodes on IO ports for proper LibreLane top-level integration later
                 if(l > diode_cutoff || (iter->cell == scl->input_cell && !has_output_diode) || output->cell == scl->output_cell) {
