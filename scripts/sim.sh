@@ -25,7 +25,11 @@ make clean >/dev/null
 make CCFLAGS="-O2 -g -DVERILOG_DUMPS -DSTD_MALLOC" LDFLAGS="-lm" > sim/build-fl.log 2>&1
 ./fl "$SAMPLE" > sim/flow.log 2>&1 || true
 grep -q "Flow complete" sim/flow.log || { echo "flow did not complete; see sim/flow.log" >&2; exit 1; }
-cp module.v module.gl.v sim/
+cp module.v sim/
+# Upstream's netlist lists power pins, which the models in cell_models.v don't have.
+if grep -q '[.]VDD(' module.gl.v && ! grep -q 'VDD' cell_models.v; then
+    grep -vE '^[[:space:]]*[.](VDD|VSS|VNW|VPW)[(](VDD|VSS)[)],$' module.gl.v > sim/module.gl.v
+else cp module.gl.v sim/; fi
 
 # The bench connects a port the design does not have (.unused()).
 sed 's/^\t\.unused()$//; s/\.bus_enable(bus_enable),$/.bus_enable(bus_enable)/' Bench/MCPU32/tb.v > sim/tb.v
