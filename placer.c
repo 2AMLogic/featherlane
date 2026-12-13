@@ -726,19 +726,23 @@ void p_optimization_iterations(const uint64_t initial_temperature, CellMapping* 
                 if(random_a == random_b) continue;
                 
                 p_swap_cells(placements, row_buffers, random_a_entry, random_b_entry);
-                int32_t diff_a = p_check_overlap_neighboring(random_a_entry);
+                int32_t diff_a = p_check_overlap_neighboring(random_b_entry);
                 uint32_t orig_x_a = random_a->x;
                 uint32_t orig_x_b = random_b->x;
                 int32_t new_x = (int32_t)random_a->x + diff_a;
                 if(!is_io && diff_a != 0 && new_x > 0 && new_x < x_limit) {
                     random_a->x = new_x;
-                    diff_a = p_check_overlap_neighboring(random_a_entry);
+                    diff_a = p_check_overlap_neighboring(random_b_entry);
                 }
-                int32_t diff_b = diff_a != 0 ? 0 : p_check_overlap_neighboring(random_b_entry);
+                int32_t diff_b = diff_a != 0 ? 0 : p_check_overlap_neighboring(random_a_entry);
                 new_x = (int32_t)random_b->x + diff_b;
                 if(!is_io && diff_a == 0 && diff_b != 0 && new_x > 0 && new_x < x_limit) {
                     random_b->x = new_x;
-                    diff_b = p_check_overlap_neighboring(random_b_entry);
+                    diff_b = p_check_overlap_neighboring(random_a_entry);
+                }
+                if(diff_a == 0 && diff_b == 0) {
+                    diff_a = p_check_overlap_neighboring(random_b_entry);
+                    diff_b = p_check_overlap_neighboring(random_a_entry);
                 }
                 uint32_t old_wirelength = total_wirelength;
                 uint8_t accept = diff_a == 0 && diff_b == 0;
