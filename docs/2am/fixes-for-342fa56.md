@@ -1,5 +1,8 @@
 # Fixes for FeatherLane 342fa56
 
+**There is a newer page for your 2026-12-13 commit:
+[Check of f83378c](check-of-f83378c.md).**
+
 Fixes for Codeberg commit `342fa56` ("Allow for quick LVS testing"), tested
 2026-12-12 and 13. They are on the
 [`upstream-patches`](https://github.com/2AMLogic/featherlane/commits/upstream-patches)
@@ -50,9 +53,9 @@ bus cycles on `module.gl.v` as on `module.v` (`scripts/sim.sh`).
 
 - **Density** fails on both designs, because the blocks have no fill.
 - **Timing** has not been checked.
-- **RV32I** routes with every input pin connected (2470x310, seed
-  `0x351F89C62169ABCD`, about 1 h 45 min). DRC, LVS and antenna are still
-  running.
+- **RV32I** (2470x310) passes DRC and LVS at both seeds tried. The antenna check
+  depends on the seed and diode settings: see
+  [Check of f83378c](check-of-f83378c.md).
 - **The wafer.space precheck** needs the full die, so run it there.
 
 ## Run the same checks
