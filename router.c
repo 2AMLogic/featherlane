@@ -1147,6 +1147,7 @@ retry_route:
                                         seed_hit_idx = ret - 2;
                                         seed_hit_dir = r_inv_direction(i2);
                                         //Well, we're done here already!
+                                        k = layer->width;
                                         j = layer->height;
                                         i = num_layers;
                                         break;
