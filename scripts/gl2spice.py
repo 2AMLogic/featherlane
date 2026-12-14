@@ -107,7 +107,9 @@ def read_gl(path):
                 for pm in PIN_RE.finditer(lines[i]):
                     pins[pm.group(1)] = pm.group(2)
                 i += 1
-            insts.append((cell, inst, pins))
+            # Layout-only cells: newer fl versions list them, and lvs.sh ignores them in the layout.
+            if not re.search(r"__tap_|__fill|__decap", cell):
+                insts.append((cell, inst, pins))
         i += 1
     if module is None:
         sys.exit(f"gl2spice: no module in {path}")
