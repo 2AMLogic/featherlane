@@ -17,8 +17,8 @@ const uint8_t pdn_width = 3; //Width of each of the two vertical routes making u
 //Placer options
 const uint32_t resizer_threshold = 500; //Threshold value where cell is sized up or buffered
 const uint32_t fanout_weight = 80; //Weight of each fanout connection - this is summed up for every cell’s output and compared gainst the thresholds
-const uint32_t diode_threshold = 400; //Threshold value where a diode is inserted
-const uint8_t aggressive_diode_insertion = 0;
+const uint32_t diode_threshold = 200; //Threshold value where a diode is inserted
+const uint8_t aggressive_diode_insertion = 1;
 const uint32_t tap_spacing = 49; //Horizontal spacing (in standard cell grid widths) between tap cells
 const uint16_t placer_effort_pct = 100;
 const uint8_t placer_inv_temp_decay_rate = 14; //How slowly the simulated annealing temperature decays
